@@ -1,0 +1,41 @@
+name: update-analysis
+
+on:
+  schedule:
+    - cron: "0 0 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - name: 분석 실행
+        env:
+          KOSIS_KEY: ${{ secrets.KOSIS_KEY }}
+          FISIS_KEY: ${{ secrets.FISIS_KEY }}
+          MPLBACKEND: Agg
+        run: python -I run_pipeline.py
+      - name: API 사용 여부 확인
+        run: |
+          python -I - <<'PY'
+          import pandas as pd
+          r = pd.read_csv("update_log.csv").iloc[-1]
+          print(r.to_dict())
+          assert r["persistency_src"] == "FISIS OpenAPI", "FISIS API 실패"
+          assert r["life_table"].startswith("KOSIS"), "KOSIS API 실패"
+          PY
+      - name: 변경 사항 커밋
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md walk_bel.png update_log.csv fisis_persistency_life.csv
+          git diff --cached --quiet || git commit -m "자동 갱신: $(date -u +%F)"
+          git push
