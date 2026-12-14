@@ -81,7 +81,7 @@ lifelib `BasicTerm_S`의 수식을 읽어 월 단위로 재현한 값(①)이 li
 | 10 | 35 | 20 | 733.4 | 720.8 | -2.08 | -0.9 | 1.27 | -1.73 | -1.03 |
 
 ## 데이터 불러오기와 자동화의 범위
-- 생명표는 KOSIS OpenAPI로 불러오고, API가 불가하면 내려받은 엑셀 파일로 대체한다. API 값과 엑셀 값은 101개 연령 모두 일치함을 확인했다(최대 차이 0).
+- 생명표는 KOSIS OpenAPI로 불러오고, 성공하면 `life_table_kosis.csv`로 저장해 둔다. API가 불가하면 저장된 CSV로, 그것도 없으면 내려받은 엑셀 파일로 대체한다. 2024년 값 기준으로 API 값과 엑셀 값이 101개 연령 모두 일치함을 확인했다(최대 차이 0).
 - 해지율은 금감원 FISIS OpenAPI(생보 22개사, 반기)로 불러오고, API가 불가하면 저장해 둔 CSV로 대체한다. 노트북이 유지율에서 해지율을 환산하고 최신 반기 중앙값·분위를 계산한다. 교차 확인으로 공시 PDF 8건(생보·손보 혼합, 시점 상이)에서 환산한 중앙값은 1년차 12.6%, 2년차 15.6%로 방향은 같고 크기는 다르다.
 - 생명표 엑셀과 유지율 CSV를 저장소에 포함해, 인증키가 없는 사람도 Colab에서 노트북을 끝까지 실행할 수 있다(키가 없으면 저장소 파일을 받아 쓴다).
 - KOSIS·FISIS API 호출을 Colab에서 실행해 응답과 값을 확인했다(FISIS: 생보 22개사 x 14개 반기). 인증키는 Colab 보안 비밀에만 두고 코드·README에 넣지 않았다.
@@ -102,4 +102,4 @@ lifelib `BasicTerm_S`의 수식을 읽어 월 단위로 재현한 값(①)이 li
 
 ## 파일
 - `term_life_bel_sensitivity.ipynb` — 전체 코드(Colab 실행)
-- `walk_bel.png`, `lifelib_check.csv`, `update_log.csv`, `README.md` — 노트북이 생성하는 결과물
+- `walk_bel.png`, `lifelib_check.csv`, `update_log.csv`, `life_table_kosis.csv`, `fisis_persistency_life.csv`, `README.md` — 노트북이 생성하거나 갱신하는 결과물
