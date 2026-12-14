@@ -17,12 +17,12 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install -r requirements.txt
-      - name: 분석 실행
+      - name: 노트북 실행 (KOSIS·FISIS API로 자료 갱신, 결과 저장)
         env:
           KOSIS_KEY: ${{ secrets.KOSIS_KEY }}
           FISIS_KEY: ${{ secrets.FISIS_KEY }}
           MPLBACKEND: Agg
-        run: python -I run_pipeline.py
+        run: jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=600 term_life_bel_sensitivity.ipynb
       - name: API 사용 여부 확인
         run: |
           python -I - <<'PY'
@@ -32,10 +32,20 @@ jobs:
           assert r["persistency_src"] == "FISIS OpenAPI", "FISIS API 실패"
           assert r["life_table"].startswith("KOSIS"), "KOSIS API 실패"
           PY
+      - name: 인증키 노출 검사
+        env:
+          KOSIS_KEY: ${{ secrets.KOSIS_KEY }}
+          FISIS_KEY: ${{ secrets.FISIS_KEY }}
+        run: |
+          for k in "$KOSIS_KEY" "$FISIS_KEY"; do
+            if [ -n "$k" ] && grep -rqF -- "$k" README.md term_life_bel_sensitivity.ipynb update_log.csv; then
+              echo "인증키가 결과물에 포함됨 - 중단"; exit 1
+            fi
+          done
       - name: 변경 사항 커밋
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add README.md walk_bel.png update_log.csv fisis_persistency_life.csv
+          git add README.md walk_bel.png update_log.csv fisis_persistency_life.csv term_life_bel_sensitivity.ipynb
           git diff --cached --quiet || git commit -m "자동 갱신: $(date -u +%F)"
           git push
