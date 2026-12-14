@@ -3,3 +3,5 @@ numpy
 matplotlib
 openpyxl
 requests
+nbconvert
+ipykernel
