@@ -112,8 +112,12 @@ def compare(a_dir, b_dir):
     for f in sorted(p.name for p in a_dir.glob("*.csv") if not p.name.startswith("input_")):
         a = pd.read_csv(a_dir / f, encoding="utf-8-sig")
         b = pd.read_csv(b_dir / f, encoding="utf-8-sig")
-        if list(a.columns) != list(b.columns) or len(a) != len(b):
-            bad.append(f"{f}: 열 또는 행 수 다름"); continue
+        added = [c for c in b.columns if c not in a.columns]   # 기준선 이후 추가된 열은 비교에서 제외(기준선 열은 모두 있어야 함)
+        if added:
+            print(f"  {f}: 기준선 이후 추가된 열 {added}")
+        if any(c not in b.columns for c in a.columns) or len(a) != len(b):
+            bad.append(f"{f}: 기준선 열이 없거나 행 수 다름"); continue
+        b = b[list(a.columns)]
         num = a.select_dtypes("number").columns
         diff = (a[num] - b[num]).abs().max().max() if len(num) else 0.0
         same_txt = a.drop(columns=num).fillna("").astype(str).equals(b.drop(columns=num).fillna("").astype(str))

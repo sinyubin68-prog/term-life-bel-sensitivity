@@ -1,7 +1,12 @@
-pandas
-numpy
-matplotlib
-openpyxl
-requests
-nbconvert
-ipykernel
+# 결과 재현을 위해 버전 고정 (baseline/v1/manifest.json의 실행 환경과 같음)
+pandas==3.0.5
+numpy==2.5.3
+matplotlib==3.11.2
+openpyxl==3.1.5
+requests==2.34.2
+nbconvert==7.18.0
+nbclient==0.11.0
+nbformat==5.11.1
+ipykernel==7.4.0
+lifelib==0.17.6
+modelx==0.33.0
