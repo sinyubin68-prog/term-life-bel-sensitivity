@@ -1,0 +1,21 @@
+{
+ "baseline": "v1",
+ "frozen_on": "2026-12-15",
+ "source_commit": "82e621d0939d13cff8a8b83c9c718cd1b179831d",
+ "notebook_sha256": "f46f3d4dd75fa96b3242c8badc8151e2c1d95162548ae3a289a9f59bde15ce69",
+ "inputs_sha256": {
+  "life_table_kosis.csv": "0863d9f5632f35ab6eb8e8ec3314cb7d633fb92670285c39440a2f8f93f1f092",
+  "fisis_persistency_life.csv": "718cdc909d907bc118ba81fdda08fc7960ea0cf9b6aff757d8c056a358d7ef4d",
+  "implied_annual_lapse.csv": "7e7b064a3c8615d043fd474197b93d945ba571efced59936dec33b337348ac2a"
+ },
+ "lifelib_recomputed": true,
+ "environment": {
+  "python": "3.13.18",
+  "pandas": "3.0.5",
+  "numpy": "2.5.3",
+  "lifelib": "0.17.6",
+  "modelx": "0.33.0",
+  "nbclient": "0.11.0"
+ },
+ "api_keys_used": false
+}
