@@ -25,7 +25,7 @@ I, BETA, W = 0.03, 0.05, 0.05          # 할인율, 유지비율, 해지율(기�
 ALPHA = float(json.load(open(BASE / "scalars.json"))["ALPHA"])
 MAXT = 20
 TOL_AMT, TOL_RATE = 1.0, 1e-9
-ITEMS = ["사망률", "해지건수", "유지계약", "보험료", "보험금"]   # 처음 달라진 항목을 찾는 순서
+ITEMS = ["사망률", "해지건수", "유지계약", "보험료", "보험금", "사업비", "현가순유출"]   # 처음 달라진 항목을 찾는 순서
 REQUIRED = ["policy_no", "sex", "age", "term", "pay_term", "sum_assured", "premium"]
 
 
@@ -71,13 +71,18 @@ def _pv_vectors(df, lt):
 
 
 # ------------------------------------------------------------------ 산출모형
-def engine(df, lt, faults=None):
-    """faults: {source_row_id: (유형, 연도)} 시험용 오류. 유형: q_shift, lapse_omit, prem_after_end. 반환: (현금흐름 long, 계약별 BEL)."""
-    faults = faults or {}
+def engine(df, lt, faults=None, mut=None):
+    """faults: {source_row_id: (유형, 연도)} 계약 단위 시험 오류. 유형: q_shift, lapse_omit, prem_after_end.
+    mut: 전체 계약에 적용하는 '변이'(탐지력 시험용). 키: I, W, q_mult, no_alpha, alpha_every_year, no_expense, exp_after_pay,
+         term_off, sex_swap, claim_vb, prem_ve, lapse_first, round_P.
+    반환: (현금흐름 long, 계약별 BEL)."""
+    faults = faults or {}; mut = mut or {}
+    Iv, Wv = mut.get("I", I), mut.get("W", W)
+    alpha = 0.0 if mut.get("no_alpha") else ALPHA
     n = len(df); t = np.arange(MAXT)[None, :]
     term, pay = df["term"].values[:, None], df["pay_term"].values[:, None]
-    act = t < term
-    shift = np.zeros(n, int); w = np.where(act, W, 0.0); paym = (t < pay)
+    act = (t < term - 1) if mut.get("term_off") else (t < term)
+    shift = np.zeros(n, int); w = np.where(act, Wv, 0.0); paym = (t < pay)
     rid = df["source_row_id"].values
     pos = {r: i for i, r in enumerate(rid)}
     for r, (kind, yr) in faults.items():
@@ -91,22 +96,32 @@ def engine(df, lt, faults=None):
         elif kind == "prem_after_end":
             paym[i, yr] = True                 # 납입 종료 다음 연도에도 수납
     ageidx = np.clip(df["age"].values[:, None] + t + shift[:, None], 0, len(lt) - 1)
-    q = np.where((df["sex"].to_numpy(dtype=object)[:, None]) == "M", lt["q_m"].values[ageidx], lt["q_f"].values[ageidx]) * act
+    qm_a, qf_a = lt["q_m"].values, lt["q_f"].values
+    if mut.get("sex_swap"):
+        qm_a, qf_a = qf_a, qm_a
+    q = np.where((df["sex"].to_numpy(dtype=object)[:, None]) == "M", qm_a[ageidx], qf_a[ageidx]) * act * mut.get("q_mult", 1.0)
     L = np.ones((n, MAXT))
     for k in range(1, MAXT):
         L[:, k] = L[:, k - 1] * (1 - q[:, k - 1]) * (1 - w[:, k - 1])
     L = L * act
-    death, lapse = L * q, (L - L * q) * w
+    if mut.get("lapse_first"):                 # 해지를 사망보다 먼저 적용(순서 오류)
+        lapse = L * w; death = (L - lapse) * q
+    else:
+        death = L * q; lapse = (L - death) * w
     P = df["premium"].values[:, None]
+    if mut.get("round_P"):
+        P = np.round(P)
     prem = L * P * paym * act
     claim = death * df["sum_assured"].values[:, None]
-    exp = L * BETA * P * paym + (t == 0) * ALPHA * P
-    vb, ve = (1 + I) ** -t, (1 + I) ** -(t + 1.0)
-    bel = (claim * ve + exp * vb - prem * vb).sum(1)
+    pm_exp = act if mut.get("exp_after_pay") else paym
+    exp = (0.0 if mut.get("no_expense") else L * BETA * P * pm_exp) + (act if mut.get("alpha_every_year") else (t == 0)) * alpha * P
+    vb, ve = (1 + Iv) ** -t, (1 + Iv) ** -(t + 1.0)
+    bel = (claim * (vb if mut.get("claim_vb") else ve) + exp * vb - prem * (ve if mut.get("prem_ve") else vb)).sum(1)
     mask = act
     rows = np.where(mask)
     cf = pd.DataFrame({"source_row_id": rid[rows[0]], "t": rows[1], "사망률": q[mask], "해지건수": lapse[mask], "유지계약": L[mask],
-                       "보험료": prem[mask], "보험금": claim[mask]})
+                       "보험료": prem[mask], "보험금": claim[mask], "사업비": exp[mask],
+                       "현가순유출": (claim * (vb if mut.get("claim_vb") else ve) + exp * vb - prem * (ve if mut.get("prem_ve") else vb))[mask]})
     return cf, pd.Series(bel, index=rid, name="BEL")
 
 
@@ -152,8 +167,12 @@ def validate(src, eng_cf, eng_bel, eng_agg, lt):
         if rid not in calc_ids:
             continue
         tab = qm if r["sex"] == "M" else qf
-        L, bel, first = 1.0, 0.0, None
+        L, bel = 1.0, 0.0
         g = ecf[rid].sort_values("t").to_dict("list")
+        if len(g["t"]) != int(r["term"]):          # 현금흐름이 보험기간만큼 있는지(만기 처리 오류)
+            first = (rid, "계산", min(len(g["t"]), int(r["term"])), "보험기간", len(g["t"]), int(r["term"]), len(g["t"]) - int(r["term"]))
+        else:
+            first = None
         for t in range(int(r["term"])):
             q = tab[int(r["age"]) + t]
             dth = L * q; lap = (L - dth) * W
@@ -161,10 +180,12 @@ def validate(src, eng_cf, eng_bel, eng_agg, lt):
             prem = L * r["premium"] if paying else 0.0
             clm = dth * r["sum_assured"]
             expn = (L * BETA * r["premium"] if paying else 0.0) + (ALPHA * r["premium"] if t == 0 else 0.0)
-            bel += clm * (1 + I) ** -(t + 1) + (expn - prem) * (1 + I) ** -t
+            pv_t = clm * (1 + I) ** -(t + 1) + (expn - prem) * (1 + I) ** -t
+            bel += pv_t
             if first is None and t < len(g["t"]):
                 for name, mine, tol in (("사망률", q, TOL_RATE), ("해지건수", lap, TOL_RATE), ("유지계약", L, TOL_RATE),
-                                        ("보험료", prem, TOL_AMT), ("보험금", clm, TOL_AMT)):
+                                        ("보험료", prem, TOL_AMT), ("보험금", clm, TOL_AMT),
+                                        ("사업비", expn, TOL_AMT), ("현가순유출", pv_t, TOL_AMT)):
                     e = g[name][t]
                     if abs(e - mine) > tol:
                         first = (rid, "계산", t, name, e, mine, e - mine); break
