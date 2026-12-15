@@ -1,0 +1,5 @@
+﻿source_row_id,오류,탐지,항목 일치,연도 일치
+18,사망률 한 살 밀림,True,True,True
+54,해지 누락,True,True,True
+94,납입 종료 후 수납,True,True,True
+101,동일 계약 중복,True,True,True
