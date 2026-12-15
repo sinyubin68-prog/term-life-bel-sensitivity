@@ -42,6 +42,17 @@ cf["PV보험금"] = cf["보험금"] * v_e
 cf["PV보험료"] = cf["보험료"] * v_b
 cf["PV사업비"] = (cf["유지비(β·P)"] + cf["초기비(α·P)"]) * v_b
 cf.to_csv(_o + "/base_contract_cashflow.csv", index=False, encoding="utf-8-sig")
+# 평가시점별 BEL(가입 후 k년 경과, 해당 연도 보험료 수납 직전): 잔여기간 현금흐름을 k 시점으로 할인
+_vb = []
+for k in range(TERM):
+    s = cf.iloc[k:]
+    pv_c = (s["보험금"] * (1 + I_BASE) ** -(s["경과연도"] - k + 1.0)).sum()
+    pv_p = (s["보험료"] * (1 + I_BASE) ** -(s["경과연도"] - k * 1.0)).sum()
+    pv_e = ((s["유지비(β·P)"] + s["초기비(α·P)"]) * (1 + I_BASE) ** -(s["경과연도"] - k * 1.0)).sum()
+    _vb.append({"평가 경과연도": k, "잔여기간": TERM - k, "연령": AGE0 + k, "평가시점 유지계약": L[k],
+                "PV보험금": pv_c, "PV사업비": pv_e, "PV보험료": pv_p, "BEL(집단)": pv_c + pv_e - pv_p,
+                "BEL(유지계약 1건당)": (pv_c + pv_e - pv_p) / L[k]})
+pd.DataFrame(_vb).to_csv(_o + "/bel_by_valuation_year.csv", index=False, encoding="utf-8-sig")
 json.dump({"P0": repr(float(P0)), "ALPHA": repr(float(ALPHA)), "a0": repr(float(a0)), "c0": repr(float(c0)),
            "BEL_base": repr(float(bel(P0, w=LAPSE["flat"], i=I_BASE))),
            "PV_claims": repr(float(cf["PV보험금"].sum())), "PV_premium": repr(float(cf["PV보험료"].sum())),

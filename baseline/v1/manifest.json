@@ -1,7 +1,7 @@
 {
  "baseline": "v1",
  "frozen_on": "2026-12-15",
- "source_commit": "82e621d0939d13cff8a8b83c9c718cd1b179831d",
+ "source_commit": "3c4bf471160c3e4da7cdd76b166367de188d06c9",
  "notebook_sha256": "f46f3d4dd75fa96b3242c8badc8151e2c1d95162548ae3a289a9f59bde15ce69",
  "inputs_sha256": {
   "life_table_kosis.csv": "0863d9f5632f35ab6eb8e8ec3314cb7d633fb92670285c39440a2f8f93f1f092",
