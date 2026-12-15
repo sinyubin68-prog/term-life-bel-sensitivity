@@ -1,0 +1,33 @@
+name: verify
+
+# 코드가 바뀔 때마다 기준선 재현(1단계)과 Excel 독립 재산출 대조(2단계)를 다시 확인한다.
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt
+      - name: LibreOffice 설치 (Excel 수식 재계산용)
+        run: sudo apt-get update -q && sudo apt-get install -y -q libreoffice-calc-nogui
+      - name: 1단계 기준선 재현 (고정 입력, API 키 없음)
+        env:
+          MPLBACKEND: Agg
+        run: python baseline/freeze_baseline.py
+      - name: 2단계 Excel 독립 재산출 대조와 오류 탐지 시험
+        run: python verification/build_excel.py --inject
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verification-excel
+          path: |
+            verification/*.xlsx
+            verification/step2_result.csv
