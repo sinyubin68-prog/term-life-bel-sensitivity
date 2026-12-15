@@ -5,7 +5,7 @@
 
 공시의 '1-2. 주요 경영효율 지표' 표: 계약유지율 13·25·37·49·61·73·85회차(당반기, 전년 동기)와 효력상실 및 해약률(반기 누적).
 계약유지율 정의(공시 주석): 보험료 금액 기준(연납 환산 원수보험료), 회차별로 '이전 연도 동월 신계약액' 대비 현재 유지계약액.
-표 형식이 달라 읽지 못한 회사(이미지형 PDF 등)는 결과에서 빠지며, 빠진 회사를 추정하지 않는다.
+검산에 실패한 행과 표 형식이 달라 읽지 못한 회사(이미지형 PDF 등)는 결과에서 빠지며, 빠진 회사를 추정하지 않는다.
 """
 import json, re, subprocess, sys, tempfile, urllib.request
 from pathlib import Path
@@ -16,6 +16,11 @@ HERE = Path(__file__).resolve().parent
 CSV = HERE / "input_klia_persistency_2026Q2.csv"
 LIST_URL = "https://pub.insure.or.kr/mngtDis/mngtDis/list.do"
 UA = {"User-Agent": "Mozilla/5.0"}
+
+
+def check(m):
+    """검산: 공시표의 세 번째 숫자는 증감(올해 - 전년)이다. 이를 만족하지 않는 행은 다른 표(채널별 등)에서 잘못 집은 값이라 버린다."""
+    return abs(float(m[0]) - float(m[1]) - float(m[2])) < 0.0151
 
 
 def fetch(url):
@@ -35,11 +40,11 @@ def refresh():
             pdf.write_bytes(fetch(f"https://pub.insure.or.kr/FileDown.do?fileNo={no}&seq={seq}"))
             txt = subprocess.run(["pdftotext", "-layout", str(pdf), "-"], capture_output=True, text=True).stdout
             name = name.strip()
-            m2 = re.search(r"효력상실\s*및\s*해약률\s*\S*\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)", txt)
-            if m2:
+            m2 = re.search(r"효력상실\s*및\s*해약률\s*\S*\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)", txt)
+            if m2 and check(m2.groups()):
                 rows.append({"회사": name, "회차": 0, "2026-06": float(m2.group(1)), "2025-06": float(m2.group(2)), "파일번호": no})
             for k in (13, 25, 37, 49, 61, 73, 85):
-                ms = re.findall(rf"(?<!\d){k}회차\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)", txt)
+                ms = [m for m in re.findall(rf"(?<!\d){k}회차\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)\s+(-?\d+\.\d+)", txt) if check(m)]
                 if ms:
                     rows.append({"회사": name, "회차": k, "2026-06": float(ms[0][0]), "2025-06": float(ms[0][1]), "파일번호": no})
     pd.DataFrame(rows).to_csv(CSV, index=False, encoding="utf-8-sig")
