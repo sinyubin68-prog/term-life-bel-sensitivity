@@ -24,7 +24,8 @@ OUT = ROOT / "verification" / "bulk_out"
 I, BETA, W = 0.03, 0.05, 0.05          # 할인율, 유지비율, 해지율(기준 가정, 전 기간 5%)
 ALPHA = float(json.load(open(BASE / "scalars.json"))["ALPHA"])
 MAXT = 20
-TOL_AMT, TOL_RATE = 1.0, 1e-9
+TOL_AMT, TOL_RATE = 0.01, 1e-9   # 계약별 금액 허용오차(원), 율·건수 허용오차
+TOL_AGG = 0.001                   # 집계 칸별 합계 차이 허용오차(원): 계약별 기준 아래로 숨은 쏠림 검출용
 ITEMS = ["사망률", "해지건수", "유지계약", "보험료", "보험금", "사업비", "현가순유출"]   # 처음 달라진 항목을 찾는 순서
 REQUIRED = ["policy_no", "sex", "age", "term", "pay_term", "sum_assured", "premium"]
 
@@ -195,22 +196,32 @@ def validate(src, eng_cf, eng_bel, eng_agg, lt):
             flags.append(first)
         elif abs(eng_bel[rid] - bel) > TOL_AMT:
             flags.append((rid, "계산", None, "BEL", eng_bel[rid], bel, eng_bel[rid] - bel))
-    # 3) 집계 대사: 계약별 BEL 합계 = 연령대·기간별 집계 합계 (독립 BEL 기준)
+    # 3) 집계 대사: 계약별 BEL 합계 = 연령대·보험기간별 집계 합계 (독립 BEL 기준)
+    #    칸별 합계 차이가 (가) 그 칸 계약별 차이 절댓값의 합보다 크면 계약별 비교로 설명 불가 -> 집계 단계 오류(누락·중복·잘못된 칸·합산 오류)
+    #                     (나) 그 이하지만 TOL_AGG 초과면 계약별 오차가 한쪽으로 쌓인 쏠림
     ind_df = pd.DataFrame(accepted)
     ind_df["BEL"] = ind_df["source_row_id"].map(ind_bel)
+    ind_df["eng"] = ind_df["source_row_id"].map(eng_bel)
+    ind_df["adiff"] = (ind_df["eng"] - ind_df["BEL"]).abs()
     ind_df["band"] = (ind_df["age"] // 10) * 10
     ia = ind_df.groupby(["band", "term"])["BEL"].sum()
+    abs_sum = ind_df.groupby(["band", "term"])["adiff"].sum()
     agg_diff = []
     m = eng_agg.set_index(["band", "term"])["BEL"]
     for k in sorted(set(ia.index) | set(m.index)):
-        d = float(m.get(k, 0.0) - ia.get(k, 0.0))
-        if abs(d) > TOL_AMT:
-            agg_diff.append({"band": k[0], "term": k[1], "차이": d})
+        d = float(m.get(k, 0.0) - ia.get(k, 0.0)); bound = float(abs_sum.get(k, 0.0))
+        if abs(d) > bound + 1e-6:        # 합산 부동소수점 오차 여유
+            agg_diff.append({"band": k[0], "term": k[1], "차이": d, "계약별 차이 절댓값 합": bound, "유형": "집계 오류"})
+        elif abs(d) > TOL_AGG:
+            agg_diff.append({"band": k[0], "term": k[1], "차이": d, "계약별 차이 절댓값 합": bound, "유형": "쏠림"})
     summary = {"원천 행": len(src), "정상 반영": len(accepted), "제외": len(excluded),
                "제외 사유": pd.Series(excluded).value_counts().to_dict(),
                "대사 일치(원천=정상+제외)": len(src) == len(accepted) + len(excluded),
                "합계 BEL 산출모형": float(eng_bel.sum()), "합계 BEL 독립": float(sum(ind_bel.values())),
-               "집계 불일치 셀": len(agg_diff), "경고 계약 수": len({f[0] for f in flags})}
+               "집계 불일치 셀": len(agg_diff), "집계 오류 셀": sum(a["유형"] == "집계 오류" for a in agg_diff),
+               "쏠림 셀": sum(a["유형"] == "쏠림" for a in agg_diff),
+               "계약별 차이 절댓값 합": float(ind_df["adiff"].sum()), "계약별 최대 차이": float(ind_df["adiff"].max()),
+               "경고 계약 수": len({f[0] for f in flags})}
     fl = pd.DataFrame(flags, columns=["source_row_id", "단계", "연도", "항목", "산출모형", "독립", "차이"])
     return fl, summary, pd.DataFrame(agg_diff)
 
