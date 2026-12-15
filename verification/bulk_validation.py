@@ -133,27 +133,78 @@ def aggregate(df, bel):
 
 
 # ------------------------------------------------------------------ 독립 검증 (순수 파이썬, 산출모형 코드 미사용)
+ACC_COLS = ["source_row_id", "policy_no", "sex", "age", "term", "pay_term", "sum_assured", "premium"]
+
+
+def _blank(v):
+    if v is None:
+        return True
+    if isinstance(v, str):
+        return v.strip() == ""
+    try:
+        return bool(pd.isna(v))
+    except (TypeError, ValueError):
+        return False
+
+
+def _num(v):
+    """유한한 숫자면 float, 아니면 None. 문자열·불리언·무한대·NaN은 숫자로 보지 않는다(조용히 변환하지 않음)."""
+    if isinstance(v, (bool, np.bool_)) or not isinstance(v, (int, float, np.integer, np.floating)):
+        return None
+    v = float(v)
+    return v if np.isfinite(v) else None
+
+
+def _int(v):
+    x = _num(v)
+    return int(x) if x is not None and x == int(x) else None
+
+
+def screen_inputs(src, nl):
+    """입력 선별. 반환: (정상 반영 행 목록, 제외 목록 [(원천 행 번호 또는 None, 사유, 위치)]).
+    사유는 첫 번째로 해당하는 규칙 하나만 적는다. 규칙 순서:
+      필수값 누락 > 형식 오류 > 성별 값 오류 > 원천 행 번호 중복 > 계약번호 중복 > 납입·보험기간 오류 > 생명표 적용 연령 범위 밖 > 금액 오류"""
+    accepted, excluded, seen_no, seen_id = [], [], set(), set()
+    for pos, r in enumerate(src.to_dict("records")):
+        rid = _int(r.get("source_row_id"))
+        why = None
+        if any(_blank(r.get(c)) for c in ACC_COLS):
+            why = "필수값 누락"
+        elif (rid is None or _int(r["age"]) is None or _int(r["term"]) is None or _int(r["pay_term"]) is None
+              or _num(r["sum_assured"]) is None or _num(r["premium"]) is None or not isinstance(r["sex"], str)
+              or isinstance(r["policy_no"], (bool, np.bool_)) or not isinstance(r["policy_no"], (str, int, np.integer))):
+            why = "형식 오류"
+        elif r["sex"] not in ("M", "F"):                       # 엄격 비교: 소문자·공백·다른 값은 조용히 여성으로 처리하지 않는다
+            why = "성별 값 오류"
+        else:
+            key = str(r["policy_no"]).strip().upper()          # 공백·대소문자만 다른 같은 계약번호도 중복으로 본다
+            age, term, pay = _int(r["age"]), _int(r["term"]), _int(r["pay_term"])
+            S, P = _num(r["sum_assured"]), _num(r["premium"])
+            if rid in seen_id:
+                why = "원천 행 번호 중복"
+            elif key in seen_no:
+                why = "계약번호 중복"
+            elif term not in (10, 15, 20) or pay <= 0 or pay > term:
+                why = "납입·보험기간 오류"
+            elif age < 0 or age + term - 1 >= nl:
+                why = "생명표 적용 연령 범위 밖"
+            elif S <= 0 or P <= 0 or P > S:
+                why = "금액 오류"
+        if why:
+            excluded.append((rid, why, pos))
+        else:
+            seen_id.add(rid); seen_no.add(key)
+            accepted.append({"source_row_id": rid, "policy_no": str(r["policy_no"]).strip(), "sex": r["sex"], "age": age,
+                             "term": term, "pay_term": pay, "sum_assured": S, "premium": P})
+    return accepted, excluded
+
+
 def validate(src, eng_cf, eng_bel, eng_agg, lt):
     qm, qf = lt["q_m"].tolist(), lt["q_f"].tolist()
     nl = len(qm)
     # 1) 입력 대사: 원천 행 = 정상 반영 + 사유별 제외
-    accepted, excluded, seen = [], {}, set()
-    for r in src.to_dict("records"):
-        why = None
-        if any(pd.isna(r[c]) for c in REQUIRED):
-            why = "필수값 누락"
-        elif r["policy_no"] in seen:
-            why = "계약번호 중복"
-        elif r["term"] not in (10, 15, 20) or r["pay_term"] > r["term"] or r["pay_term"] <= 0:
-            why = "납입·보험기간 오류"
-        elif r["age"] + r["term"] - 1 >= nl or r["age"] < 0:
-            why = "생명표 적용 연령 범위 밖"
-        elif r["premium"] <= 0 or r["sum_assured"] <= 0:
-            why = "금액 오류"
-        if why:
-            excluded[r["source_row_id"]] = why
-        else:
-            accepted.append(r); seen.add(r["policy_no"])
+    accepted, excl_list = screen_inputs(src, nl)
+    excluded = {rid: why for rid, why, _ in excl_list if rid is not None}
     flags = []   # (source_row_id, 단계, 연도, 항목, 산출모형 값, 독립 값, 차이)
     acc_ids = {r["source_row_id"] for r in accepted}
     calc_ids = set(eng_bel.index)
@@ -200,7 +251,7 @@ def validate(src, eng_cf, eng_bel, eng_agg, lt):
     # 3) 집계 대사: 계약별 BEL 합계 = 연령대·보험기간별 집계 합계 (독립 BEL 기준)
     #    칸별 합계 차이가 (가) 그 칸 계약별 차이 절댓값의 합보다 크면 계약별 비교로 설명 불가 -> 집계 단계 오류(누락·중복·잘못된 칸·합산 오류)
     #                     (나) 그 이하지만 TOL_AGG 초과면 계약별 오차가 한쪽으로 쌓인 쏠림
-    ind_df = pd.DataFrame(accepted)
+    ind_df = pd.DataFrame(accepted, columns=ACC_COLS)   # 정상 반영 행이 0건이어도 멈추지 않도록 열을 고정
     ind_df["BEL"] = ind_df["source_row_id"].map(ind_bel)
     ind_df["eng"] = ind_df["source_row_id"].map(eng_bel)
     ind_df["adiff"] = (ind_df["eng"] - ind_df["BEL"]).abs()
@@ -215,9 +266,9 @@ def validate(src, eng_cf, eng_bel, eng_agg, lt):
             agg_diff.append({"band": k[0], "term": k[1], "차이": d, "계약별 차이 절댓값 합": bound, "유형": "집계 오류"})
         elif abs(d) > TOL_AGG:
             agg_diff.append({"band": k[0], "term": k[1], "차이": d, "계약별 차이 절댓값 합": bound, "유형": "쏠림"})
-    summary = {"원천 행": len(src), "정상 반영": len(accepted), "제외": len(excluded),
-               "제외 사유": pd.Series(excluded).value_counts().to_dict(),
-               "대사 일치(원천=정상+제외)": len(src) == len(accepted) + len(excluded),
+    summary = {"원천 행": len(src), "정상 반영": len(accepted), "제외": len(excl_list),
+               "제외 사유": pd.Series([w for _, w, _ in excl_list], dtype=object).value_counts().to_dict(),
+               "대사 일치(원천=정상+제외)": len(src) == len(accepted) + len(excl_list),
                "합계 BEL 산출모형": float(eng_bel.sum()), "합계 BEL 독립": float(sum(ind_bel.values())),
                "집계 불일치 셀": len(agg_diff), "집계 오류 셀": sum(a["유형"] == "집계 오류" for a in agg_diff),
                "쏠림 셀": sum(a["유형"] == "쏠림" for a in agg_diff),

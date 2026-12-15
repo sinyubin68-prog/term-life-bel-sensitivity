@@ -2,11 +2,12 @@
 
   python verification/limit_tests.py
 
-T1 입력 오류 5종: 필수값 누락, 납입기간 오류, 보험기간 비정상, 생명표 범위 밖 연령, 금액 오류 (지금까지 시험한 입력 오류는 계약 중복뿐이었다)
+T1 입력 오류 7종: 필수값 누락, 납입기간 오류, 보험기간 비정상, 생명표 범위 밖 연령, 금액 오류, 성별 값 오류, 계약번호 공백 중복
 T2 한 계약에 오류 여러 개: 한 번에 하나만 보이는지, 순차 수정으로 모두 찾는지
 T3 상쇄되는 오류: (가) 계약별 BEL은 그대로인데 항목이 서로 상쇄 (나) 칸 합계가 상쇄
 T4 난수 시드 5개 반복: 한 시드에 맞춘 결과가 아닌지
 T5 집계 대사 분류: 계약별 오차가 쌓인 "쏠림"과 계약별 차이로 설명 안 되는 "집계 오류"를 구분하는지
+T6 입력 오류 전수 점검: 열별 잘못된 값·관계·중복 69개 사례와 무작위 조합 3,000행
 결과: verification/bulk_out/limit_tests.csv
 """
 import sys
@@ -29,22 +30,26 @@ def rec(test, item, expect, got, ok):
 
 # ---------------------------------------------------------------- T1
 def t1(lt):
-    print("\n=== T1 입력 오류 5종 ===")
+    print("\n=== T1 입력 오류 7종 ===")
     df, _ = B.generate(500, SEED, lt)
-    base = df.iloc[:5].copy()
+    base = df.iloc[:7].copy()
     dirty = []
     r = base.iloc[0].copy(); r["premium"] = np.nan;                       dirty.append((r, "필수값 누락"))
     r = base.iloc[1].copy(); r["term"] = 10; r["pay_term"] = 15;           dirty.append((r, "납입·보험기간 오류"))
     r = base.iloc[2].copy(); r["term"] = 12; r["pay_term"] = 12;           dirty.append((r, "납입·보험기간 오류"))
     r = base.iloc[3].copy(); r["age"] = 85; r["term"] = 20; r["pay_term"] = 20; dirty.append((r, "생명표 적용 연령 범위 밖"))
     r = base.iloc[4].copy(); r["sum_assured"] = -100_000_000;              dirty.append((r, "금액 오류"))
+    r = base.iloc[5].copy(); r["sex"] = "X";                               dirty.append((r, "성별 값 오류"))
+    r = base.iloc[6].copy(); r["policy_no"] = str(df.iloc[10]["policy_no"]) + " "; dirty.append((r, "계약번호 중복"))
     labels = ["필수값 누락", "납입기간>보험기간", "보험기간 12년(비정상)", "연령 85세+20년(생명표 범위 밖)", "가입금액 음수"]
     rows = []
     for k, (r, why) in enumerate(dirty):
-        r = r.copy(); r["source_row_id"] = 10_000 + k; r["policy_no"] = f"D{k:03d}"; rows.append(r)
+        r = r.copy(); r["source_row_id"] = 10_000 + k
+        if dirty[k][1] != "계약번호 중복":
+            r["policy_no"] = f"D{k:03d}"
+        rows.append(r)
     src = pd.concat([df, pd.DataFrame(rows)], ignore_index=True)
-    dirty_ids = [10_000 + k for k in range(5)]
-    expect = {10_000 + k: dirty[k][1] for k in range(5)}
+    expect = {10_000 + k: dirty[k][1] for k in range(len(dirty))}
 
     # 산출모형 쪽 선별(검증기와 별도로 작성): 규칙 하나씩 빼고 돌려, 빠뜨린 규칙의 행이 계산에 섞였을 때 잡히는지 본다
     def engine_filter(d, skip=None):
@@ -54,6 +59,8 @@ def t1(lt):
             "납입·보험기간 오류": ~d["term"].isin([10, 15, 20]) | (d["pay_term"] > d["term"]) | (d["pay_term"] <= 0),
             "생명표 적용 연령 범위 밖": (d["age"] + d["term"] - 1) >= len(lt),
             "금액 오류": (d["sum_assured"] <= 0) | (d["premium"] <= 0),
+            "성별 값 오류": ~d["sex"].isin(["M", "F"]),
+            "계약번호 중복": d["policy_no"].astype(str).str.strip().str.upper().duplicated(keep="first"),
         }
         for name, bad in rules.items():
             if name != skip:
@@ -66,11 +73,11 @@ def t1(lt):
         return B.validate(src, cf, bel, B.aggregate(calc, bel), lt)
 
     fl, sm, _ = run(None)
-    rec("T1", "모든 규칙 적용: 경고 0건, 입력 대사 일치", "경고 0, 제외 5", f"경고 {len(fl)}, 제외 {sm['제외']}, 대사 {sm['대사 일치(원천=정상+제외)']}",
-        len(fl) == 0 and sm["제외"] == 5 and sm["대사 일치(원천=정상+제외)"])
-    rec("T1", "제외 사유 집계", "필수값1·납입보험기간2·연령1·금액1", str(sm["제외 사유"]),
-        sm["제외 사유"] == {"납입·보험기간 오류": 2, "필수값 누락": 1, "생명표 적용 연령 범위 밖": 1, "금액 오류": 1})
-    for rule in ["필수값 누락", "납입·보험기간 오류", "생명표 적용 연령 범위 밖", "금액 오류"]:
+    rec("T1", "모든 규칙 적용: 경고 0건, 입력 대사 일치", "경고 0, 제외 7", f"경고 {len(fl)}, 제외 {sm['제외']}, 대사 {sm['대사 일치(원천=정상+제외)']}",
+        len(fl) == 0 and sm["제외"] == 7 and sm["대사 일치(원천=정상+제외)"])
+    rec("T1", "제외 사유 집계", "필수값1·납입보험기간2·연령1·금액1·성별1·계약번호중복1", str(sm["제외 사유"]),
+        sm["제외 사유"] == {"납입·보험기간 오류": 2, "필수값 누락": 1, "생명표 적용 연령 범위 밖": 1, "금액 오류": 1, "성별 값 오류": 1, "계약번호 중복": 1})
+    for rule in ["필수값 누락", "납입·보험기간 오류", "생명표 적용 연령 범위 밖", "금액 오류", "성별 값 오류", "계약번호 중복"]:
         fl, sm, _ = run(rule)
         want = {i for i, w in expect.items() if w == rule}
         got = set(fl.source_row_id)
@@ -208,10 +215,37 @@ def t5(lt):
     rec("T5", "집계에서 계약 1건을 합계에 두 번 더함", "집계 오류 1칸", f"{t}, 계약별 경고 {n}", t == {"집계 오류": 1} and n == 0)
 
 
+# ---------------------------------------------------------------- T6
+def t6(lt):
+    import input_fuzz as F
+    print("\n=== T6 입력 오류 전수 점검 ===")
+    nl = len(lt)
+
+    def screen(rows):
+        acc, exc = B.screen_inputs(pd.DataFrame(rows), nl)
+        return {pos for _, _, pos in exc}
+
+    res, miss, fe, crash = F.run(screen)
+    rec("T6", "열별 잘못된 값·관계·중복·유효 경계값 사례", "놓침 0, 오제외 0, 멈춤 0", f"{res} {miss[:3]} {fe[:3]} {crash[:2]}",
+        res["놓침(잘못된 입력을 받아들임)"] == 0 and res["오제외(유효한 입력을 제외)"] == 0 and res["멈춤"] == 0)
+    df, _ = B.generate(10000, SEED, lt)
+    acc, exc = B.screen_inputs(df, nl)
+    rec("T6", "정상 10,000건은 모두 반영(오제외 없음)", "제외 0", f"반영 {len(acc)}, 제외 {len(exc)}", len(exc) == 0 and len(acc) == 10000)
+    rng = np.random.default_rng(SEED)
+    cols = list(F.BAD)
+    rows = []
+    for r in df.sample(3000, random_state=1).to_dict("records"):
+        for c in rng.choice(cols, size=int(rng.integers(1, 4)), replace=False):
+            vals = F.BAD[c]; r[c] = vals[int(rng.integers(len(vals)))]
+        rows.append(r)
+    acc2, exc2 = B.screen_inputs(pd.DataFrame(rows), nl)
+    rec("T6", "무작위로 1~3개 칸을 망가뜨린 3,000행", "모두 제외", f"반영 {len(acc2)}, 제외 {len(exc2)}", len(acc2) == 0 and len(exc2) == 3000)
+
+
 def main():
     B.OUT.mkdir(parents=True, exist_ok=True)
     lt = B.load_lt()
-    for f in (t1, t2, t3, t4, t5):
+    for f in (t1, t2, t3, t4, t5, t6):
         try:
             f(lt)
         except Exception as e:                                   # 시험 자체가 깨지면 숨기지 않고 실패로 기록
