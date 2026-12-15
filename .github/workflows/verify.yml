@@ -32,6 +32,8 @@ jobs:
         run: python verification/limit_tests.py
       - name: 4단계 민감도와 1년 BEL 변동 (독립 재계산, parts() 대조, 오류 삽입)
         run: python verification/step4_sensitivity.py
+      - name: 후방 재귀식 대조 (세 번째 계산 방법)
+        run: python verification/recursion_check.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
