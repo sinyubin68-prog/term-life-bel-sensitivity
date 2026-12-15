@@ -17,8 +17,10 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = ROOT / "baseline" / "v1"
-OUT = ROOT / "verification"
+import os
+BASELINE = os.environ.get("BEL_BASELINE", "v1")
+BASE = ROOT / "baseline" / BASELINE
+OUT = ROOT / "verification" / ("" if BASELINE == "v1" else BASELINE)
 TOL_AMT = 1.0      # 금액 허용오차(원): 계획서 6쪽 "계약별 BEL 절대 차이 1원 이내"
 TOL_RATE = 1e-9    # 율·건수 허용오차
 
@@ -60,7 +62,7 @@ def build(path, inject=False):
         "α = (r − β) × ä(기준 가정) = 1.0184. 상품 설계 시 정한 초기비 계수로 보고 고정 입력했다. '입력' 시트에 기준 가정에서 다시 계산한 확인값이 있다.",
         "",
         "사망률: 통계청 완전생명표(남) 2025년(KOSIS DT_1B42). 연령 = 가입연령 + 경과연도(만 나이).",
-        "해지율: 기준 가정 전 기간 5%.",
+        "해지율: 해지율 시트의 경과연도별 값(기준선 v1은 전 기간 5%, v2는 공시 곡선).",
     ]
     for i, s in enumerate(lines, 1):
         ws.cell(i, 1, s)
@@ -96,7 +98,7 @@ def build(path, inject=False):
     ww = wb.create_sheet("해지율")
     ww.append(["경과연도", "해지율"])
     for t in range(n):
-        ww.append([t, 0.05]); ww.cell(t + 2, 2).fill = INP
+        ww.append([t, float(sc["W_VEC"][t]) if "W_VEC" in sc else 0.05]); ww.cell(t + 2, 2).fill = INP
     LP_RANGE = f"'해지율'!$A$2:$B${n + 1}"
 
     # ---------------- 현금흐름 ----------------
@@ -266,6 +268,7 @@ def main():
     targets = [("bel_check.xlsx", False)] + ([("bel_check_오류삽입_사망률연령.xlsx", True)] if a.inject else [])
     report = []
     for name, inj in targets:
+        OUT.mkdir(exist_ok=True)
         p = OUT / name
         meta = build(p, inject=inj)
         recalc(p)

@@ -17,7 +17,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).parent))
 import bulk_validation as B
 
-OUT = B.OUT.parent / "step4_out"
+OUT = B.OUT.parent / ("step4_out" if B.BASELINE == "v1" else f"step4_out_{B.BASELINE}")
 N, SEED = 10000, 20261215
 TOL = 0.01          # 계약별 금액 허용오차(원), 3단계와 같다
 TOL_SUM = 0.001     # 집계 칸 허용오차(원)
@@ -26,8 +26,8 @@ TOL_SUM = 0.001     # 집계 칸 허용오차(원)
 SCEN = [
     ("사망률 x0.9", {"q_mult": 0.9}, dict(qmult=0.9)),
     ("사망률 x1.1", {"q_mult": 1.1}, dict(qmult=1.1)),
-    ("해지율 3%", {"W": 0.03}, dict(W=0.03)),
-    ("해지율 8%", {"W": 0.08}, dict(W=0.08)),
+    ("해지율 x0.6", {"W": B.W * 0.6}, dict(W=B.W * 0.6)),     # v1(전 기간 5%)에서는 3%
+    ("해지율 x1.6", {"W": B.W * 1.6}, dict(W=B.W * 1.6)),     # v1에서는 8%
     ("할인율 -1%p", {"I": 0.02}, dict(I=0.02)),
     ("할인율 +1%p", {"I": 0.04}, dict(I=0.04)),
     ("사업비 x0.9", {"beta_mult": 0.9, "alpha_mult": 0.9}, dict(bm=0.9, am=0.9)),
@@ -35,8 +35,14 @@ SCEN = [
 ]
 
 # 1년 변동 시나리오(전부 가정한 값이며 실제 경험 자료가 아니다)
-OBS = {"q_mult": 1.2, "W": 0.08}                      # 첫해 관측: 사망 120%, 해지 8%
-NEW = {"q_mult": 1.1, "W": 0.06, "I": 0.02}           # 연말 가정 변경: 사망 110%, 해지 6%, 할인율 2%
+OBS = {"q_mult": 1.2, "W": B.W * 1.6}                 # 첫해 관측: 사망 120%, 해지 기준의 160%(v1에서는 8%)
+NEW = {"q_mult": 1.1, "W": B.W * 1.2, "I": 0.02}      # 연말 가정 변경: 사망 110%, 해지 기준의 120%(v1에서는 6%), 할인율 2%
+
+
+def wshift(w):
+    """t=1 시점 평가용 해지율: 1년이 지났으므로 경과연도 1부터 시작한다."""
+    a = np.broadcast_to(np.asarray(w, float), (B.MAXT,))
+    return np.append(a[1:], a[-1])
 
 
 # ------------------------------------------------------------------ 독립 재계산 (순수 파이썬)
@@ -50,7 +56,7 @@ def ind_bel(r, qm, qf, I=B.I, W=B.W, qmult=1.0, bm=1.0, am=1.0, shift=0, alpha=B
         prem = L * r["premium"] if paying else 0.0
         exp = (L * B.BETA * bm * r["premium"] if paying else 0.0) + (alpha * am * r["premium"] if (t + shift) == 0 else 0.0)
         bel += L * q * r["sum_assured"] * (1 + I) ** -(t + 1) + (exp - prem) * (1 + I) ** -t
-        L = (L - L * q) * (1 - W)
+        L = (L - L * q) * (1 - (W[t + shift] if hasattr(W, "__len__") else W))
     return bel
 
 
@@ -96,9 +102,9 @@ def walk(df, lt, base_bel, cf0, mutation=None):
     L1o = cfo[cfo["t"] == 1].set_index("source_row_id")["유지계약"].reindex(ids).fillna(0.0)
     sh_in = sh.assign(pay_term=df["pay_term"]) if m.get("pay_not_shifted") else sh   # 오류 삽입: 잔여 납입기간 미조정
     nm = lambda **k: {"no_alpha": True, **k}
-    V_old = B.engine(sh_in, lt, mut=nm())[1].reindex(ids).values if len(sh_in) else np.array([])
-    seq = [("사망률", {"q_mult": NEW["q_mult"]}), ("해지율", {"q_mult": NEW["q_mult"], "W": NEW["W"]}),
-           ("할인율", {"q_mult": NEW["q_mult"], "W": NEW["W"], "I": NEW["I"]})]
+    V_old = B.engine(sh_in, lt, mut=nm(W=wshift(B.W)))[1].reindex(ids).values if len(sh_in) else np.array([])
+    seq = [("사망률", {"q_mult": NEW["q_mult"], "W": wshift(B.W)}), ("해지율", {"q_mult": NEW["q_mult"], "W": wshift(NEW["W"])}),
+           ("할인율", {"q_mult": NEW["q_mult"], "W": wshift(NEW["W"]), "I": NEW["I"]})]
     Vs = [B.engine(sh_in, lt, mut=nm(**k))[1].reindex(ids).values for _, k in seq]
     V_new = Vs[-1]
     bel0 = base_bel.reindex(ids).values
@@ -156,8 +162,8 @@ def rep_contract_check(lt):
         p = bel_parts(w, i, mut.get("q_mult", 1.0), mut.get("beta_mult", 1.0), mut.get("alpha_mult", 1.0))
         res.append((name, e, p, abs(e - p)))
     # 1년 변동의 직접 기말값: parts()로 t=1 시점 BEL
-    v_new = bel_parts(NEW["W"], NEW["I"], NEW["q_mult"], age0=41, n=19, alpha=False)
-    v_old = bel_parts(B.W, B.I, 1.0, age0=41, n=19, alpha=False)
+    v_new = bel_parts(wshift(NEW["W"])[:19], NEW["I"], NEW["q_mult"], age0=41, n=19, alpha=False)
+    v_old = bel_parts(wshift(B.W)[:19], B.I, 1.0, age0=41, n=19, alpha=False)
     cf0, base = B.engine(df, lt)
     w = walk(df, lt, base, cf0)
     L1a = B.engine(df, lt, mut=OBS)[0].query("t==1")["유지계약"].iloc[0]
@@ -214,7 +220,7 @@ def main():
     qm, qf = lt["q_m"].tolist(), lt["q_f"].tolist()
     sh = shifted(df).to_dict("records")
     L1a = B.engine(df, lt, mut=OBS)[0].query("t==1").set_index("source_row_id")["유지계약"].reindex(df["source_row_id"]).values
-    ref = np.array([L * ind_bel(r, qm, qf, I=NEW["I"], W=NEW["W"], qmult=NEW["q_mult"], shift=0, alpha=0.0) for L, r in zip(L1a, sh)])
+    ref = np.array([L * ind_bel(r, qm, qf, I=NEW["I"], W=wshift(NEW["W"]), qmult=NEW["q_mult"], shift=0, alpha=0.0) for L, r in zip(L1a, sh)])
     d_end = np.abs(w["기말 BEL(직접)"].values - ref).max()
     u = w["미설명 차이"].abs().max()
     w_ok = u <= TOL and d_end <= TOL
@@ -229,7 +235,7 @@ def main():
 
     ok = a_ok and r_ok and w_ok and m_ok
     print("4단계 판정:", "통과" if ok else "실패")
-    json.dump({"N": N, "SEED": SEED, "OBS": OBS, "NEW": NEW, "scenarios": [s[0] for s in SCEN]}, open(OUT / "step4_params.json", "w"), ensure_ascii=False, indent=1)
+    json.dump({"N": N, "SEED": SEED, "OBS": {k: (list(map(float, v)) if hasattr(v, "__len__") else v) for k, v in OBS.items()}, "NEW": {k: (list(map(float, v)) if hasattr(v, "__len__") else v) for k, v in NEW.items()}, "scenarios": [s[0] for s in SCEN]}, open(OUT / "step4_params.json", "w"), ensure_ascii=False, indent=1)
     sys.exit(0 if ok else 1)
 
 

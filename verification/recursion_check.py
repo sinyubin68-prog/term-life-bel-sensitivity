@@ -28,7 +28,7 @@ def rec_bel(r, qm, qf, I=B.I, W=B.W, qmult=1.0, bm=1.0, am=1.0):
         paying = t < r["pay_term"]
         exp = (B.BETA * bm * r["premium"] if paying else 0.0) + (B.ALPHA * am * r["premium"] if t == 0 else 0.0)
         prem = r["premium"] if paying else 0.0
-        V = (exp - prem) + v * (q * r["sum_assured"] + (1 - q) * (1 - W) * V)
+        V = (exp - prem) + v * (q * r["sum_assured"] + (1 - q) * (1 - (W[t] if hasattr(W, "__len__") else W)) * V)
     return V
 
 

@@ -12,18 +12,21 @@
 계산 규칙은 baseline/README.md와 같다(연 단위, 연초 보험료·사업비, 연말 보험금, 사망 후 해지).
 3단계에서 추가된 규칙: 납입기간(pay_term) <= 보험기간. 유지비는 납입된 보험료에 비례(β x 보험료), 초기비 α·P는 첫해 1회.
 """
-import argparse, json, sys, time
+import argparse, json, os, sys, time
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = ROOT / "baseline" / "v1"
-OUT = ROOT / "verification" / "bulk_out"
-I, BETA, W = 0.03, 0.05, 0.05          # 할인율, 유지비율, 해지율(기준 가정, 전 기간 5%)
-ALPHA = float(json.load(open(BASE / "scalars.json"))["ALPHA"])
+BASELINE = os.environ.get("BEL_BASELINE", "v1")     # 기준선 선택: v1(해지율 5% 고정) 또는 v2(공시 해지율 곡선)
+BASE = ROOT / "baseline" / BASELINE
+OUT = ROOT / "verification" / ("bulk_out" if BASELINE == "v1" else f"bulk_out_{BASELINE}")
 MAXT = 20
+_SC = json.load(open(BASE / "scalars.json"))
+I, BETA = 0.03, 0.05                    # 할인율, 유지비율
+W = np.array([float(x) for x in _SC["W_VEC"]]) if "W_VEC" in _SC else np.full(MAXT, 0.05)   # 경과연도별 기준 해지율(v1: 전 기간 5%)
+ALPHA = float(_SC["ALPHA"])
 TOL_AMT, TOL_RATE = 0.01, 1e-9   # 계약별 금액 허용오차(원), 율·건수 허용오차
 TOL_AGG = 0.001                   # 집계 칸별 합계 차이 허용오차(원): 계약별 기준 아래로 숨은 쏠림 검출용
 ITEMS = ["사망률", "해지건수", "유지계약", "보험료", "보험금", "사업비", "현가순유출"]   # 처음 달라진 항목을 찾는 순서
@@ -64,7 +67,7 @@ def _pv_vectors(df, lt):
     q = np.where((df["sex"].to_numpy(dtype=object)[:, None]) == "M", lt["q_m"].values[ageidx], lt["q_f"].values[ageidx]) * act
     L = np.ones_like(q)
     for k in range(1, MAXT):
-        L[:, k] = L[:, k - 1] * (1 - q[:, k - 1]) * (1 - W)
+        L[:, k] = L[:, k - 1] * (1 - q[:, k - 1]) * (1 - W[k - 1])
     vb, ve = (1 + I) ** -t, (1 + I) ** -(t + 1.0)
     c = (L * q * df["sum_assured"].values[:, None] * ve * act).sum(1)
     a = (L * vb * act * (t < df["pay_term"].values[:, None])).sum(1)
@@ -231,7 +234,7 @@ def validate(src, eng_cf, eng_bel, eng_agg, lt):
             first = None
         for t in range(int(r["term"])):
             q = tab[int(r["age"]) + t]
-            dth = L * q; lap = (L - dth) * W
+            dth = L * q; lap = (L - dth) * W[t]
             paying = t < r["pay_term"]
             prem = L * r["premium"] if paying else 0.0
             clm = dth * r["sum_assured"]
@@ -354,12 +357,15 @@ def sample_excel(df, lt, eng_bel, path):
     wb = Workbook(); ws = wb.active; ws.title = "설명"
     for i, s in enumerate(["경계 사례 표본 독립 재산출 (3단계)", "산출모형(Python)과 별도로 같은 규칙을 Excel 수식으로 다시 계산한다.",
                            "계산 시트에는 Python 결과를 넣지 않았고, 대조 시트의 Python BEL만 값으로 붙였다.",
-                           "규칙: 연초 보험료·유지비(β x 납입된 보험료)·초기비 α x P(첫해), 연말 사망보험금, 사망 후 해지 5%, 할인 3%.",
+                           "규칙: 연초 보험료·유지비(β x 납입된 보험료)·초기비 α x P(첫해), 연말 사망보험금, 사망 후 해지(경과연도별 해지율, 가정 시트), 할인 3%.",
                            "BEL = PV보험금 + PV사업비 - PV보험료. 보험료 P는 계약별 고정 입력."], 1):
         ws.cell(i, 1, s)
     wp = wb.create_sheet("가정")
-    for r, (k, v) in enumerate([("할인율", I), ("유지비율 β", BETA), ("초기비 계수 α", ALPHA), ("해지율", W)], 1):
+    for r, (k, v) in enumerate([("할인율", I), ("유지비율 β", BETA), ("초기비 계수 α", ALPHA), ("해지율(1년차)", float(W[0]))], 1):
         wp.cell(r, 1, k); wp.cell(r, 2, v)
+    wp.cell(1, 4, "경과연도"); wp.cell(1, 5, "해지율")
+    for t in range(MAXT):
+        wp.cell(t + 2, 4, t); wp.cell(t + 2, 5, float(W[t]))
     wl = wb.create_sheet("생명표"); wl.append(["연령", "사망확률(남)", "사망확률(여)"])
     for a, m, f in zip(lt["age"], lt["q_m"], lt["q_f"]):
         wl.append([int(a), float(m), float(f)])
@@ -381,7 +387,7 @@ def sample_excel(df, lt, eng_bel, path):
                 rid, t, f"='표본계약'!$D${cr}+B{row}",
                 f"=IF('표본계약'!$C${cr}=\"M\",VLOOKUP(C{row},{LT},2,FALSE),VLOOKUP(C{row},{LT},3,FALSE))",
                 1 if t == 0 else f"=E{row - 1}-F{row - 1}-G{row - 1}",
-                f"={L}*D{row}", f"=({L}-F{row})*'가정'!$B$4",
+                f"={L}*D{row}", f"=({L}-F{row})*VLOOKUP(B{row},'가정'!$D$2:$E$21,2,FALSE)",
                 f"=IF(B{row}<'표본계약'!$F${cr},{L}*'표본계약'!$H${cr},0)",
                 f"=IF(B{row}<'표본계약'!$F${cr},{L}*'가정'!$B$2*'표본계약'!$H${cr},0)",
                 f"=IF(B{row}=0,'가정'!$B$3*'표본계약'!$H${cr},0)",
@@ -426,7 +432,7 @@ def main():
         t0 = time.time()
         df, meta = generate(n, a.seed, lt)
         df.to_csv(OUT / f"contracts_{n}.csv", index=False, encoding="utf-8-sig")
-        json.dump({**meta, "alpha": ALPHA, "할인율": I, "β": BETA, "해지율": W, "생성 스크립트": "verification/bulk_validation.py"},
+        json.dump({**meta, "alpha": ALPHA, "할인율": I, "β": BETA, "해지율": [float(x) for x in W], "생성 스크립트": "verification/bulk_validation.py"},
                   open(OUT / f"generation_{n}.json", "w"), ensure_ascii=False, indent=1)
         # (가) 정상 데이터: 경고가 없어야 한다
         cf, bel = engine(df, lt)

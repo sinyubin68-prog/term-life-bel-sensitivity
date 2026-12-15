@@ -97,6 +97,8 @@ def rec_bel_c(r, qm, qf, z, W):
 
 
 def main():
+    if B.BASELINE != "v1":
+        print("step4b는 기준선 v1(전 기간 5%)과의 비교용이다. v2에서는 건너뜀."); sys.exit(0)
     refresh = "--refresh" in sys.argv
     lt = B.load_lt()
     k, z = load_curve(refresh)
@@ -105,7 +107,7 @@ def main():
     qm, qf = lt["q_m"].tolist(), lt["q_f"].tolist()
     recs = df.to_dict("records")
     _, base = B.engine(df, lt)
-    flat_z = np.full(B.MAXT + 1, B.I); flat_w = np.full(B.MAXT, B.W)
+    flat_z = np.full(B.MAXT + 1, B.I); flat_w = np.array(B.W, float)
 
     print(f"[금리] 국고채 수익률 {REF_DATE} (한국은행 ECOS 817Y002)")
     print(k[["만기(년)", "항목", "수익률(연%)"]].to_string(index=False))

@@ -1,0 +1,16 @@
+{
+ "baseline": "v2",
+ "frozen_on": "2026-12-15",
+ "based_on": "v1 에서 해지율만 변경, α·P0 재산출",
+ "source_commit": "92265fe633d7eafdbaa8615910a29a0c7ff7820f",
+ "notebook_sha256": "f7674f94da30e539e9639ff1fd3fb00803e6a4cc90e0655d2b3605f77b4262d0",
+ "inputs_sha256": {
+  "input_life_table_kosis.csv": "0863d9f5632f35ab6eb8e8ec3314cb7d633fb92670285c39440a2f8f93f1f092",
+  "input_klia_persistency_2026Q2.csv": "066aa7b28de02e5039fddb98108412f17c55c1f8ef3c000a736f6beb5c49157d"
+ },
+ "environment": {
+  "python": "3.13.18",
+  "pandas": "3.0.5",
+  "numpy": "2.5.3"
+ }
+}

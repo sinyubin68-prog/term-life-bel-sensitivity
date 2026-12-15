@@ -36,6 +36,18 @@ jobs:
         run: python verification/recursion_check.py
       - name: 공개 자료 보강 (국고채 곡선, FISIS 해지율 분포)
         run: python verification/step4b_public_data.py
+      - name: 기준선 v2 재생성 비교 (공시 해지율 곡선, α·P0 재산출)
+        run: python baseline/make_v2.py
+      - name: v2 전체 시험 (Excel, 대량 검증, 변이, 한계, 4단계, 후방 재귀)
+        env:
+          BEL_BASELINE: v2
+        run: |
+          python verification/build_excel.py --inject
+          python verification/bulk_validation.py --n 100 10000 --seed 20261215
+          python verification/mutation_test.py
+          python verification/limit_tests.py
+          python verification/step4_sensitivity.py
+          python verification/recursion_check.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -47,4 +59,9 @@ jobs:
             verification/bulk_out/mutation_*.csv
             verification/bulk_out/limit_tests.csv
             verification/step4_out/*.csv
+            verification/v2/step2_result.csv
+            verification/bulk_out_v2/step3_summary.csv
+            verification/bulk_out_v2/mutation_*.csv
+            verification/bulk_out_v2/limit_tests.csv
+            verification/step4_out_v2/*.csv
             verification/bulk_out/excel_sample_*.xlsx
