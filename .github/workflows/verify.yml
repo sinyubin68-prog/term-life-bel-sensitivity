@@ -28,6 +28,8 @@ jobs:
         run: python verification/bulk_validation.py --n 100 10000 --seed 20261215
       - name: 탐지력 시험 (설계하지 않은 오류 13종, 연결 시험, 공유 입력 한계)
         run: python verification/mutation_test.py
+      - name: 한계 보완 시험 (입력 오류, 오류 겹침, 상쇄, 시드 반복, 집계 분류)
+        run: python verification/limit_tests.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -37,4 +39,5 @@ jobs:
             verification/step2_result.csv
             verification/bulk_out/step3_summary.csv
             verification/bulk_out/mutation_*.csv
+            verification/bulk_out/limit_tests.csv
             verification/bulk_out/excel_sample_*.xlsx

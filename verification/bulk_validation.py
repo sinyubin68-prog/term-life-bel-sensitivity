@@ -86,16 +86,17 @@ def engine(df, lt, faults=None, mut=None):
     shift = np.zeros(n, int); w = np.where(act, Wv, 0.0); paym = (t < pay)
     rid = df["source_row_id"].values
     pos = {r: i for i, r in enumerate(rid)}
-    for r, (kind, yr) in faults.items():
+    for r, fl in faults.items():              # 한 계약에 여러 오류를 심을 수 있도록 목록도 허용
         i = pos.get(r)
         if i is None:
             continue
-        if kind == "q_shift":
-            shift[i] = 1                       # 사망률 참조 연령 한 살 밀림
-        elif kind == "lapse_omit":
-            w[i, yr] = 0.0                     # 해당 연도 해지 누락
-        elif kind == "prem_after_end":
-            paym[i, yr] = True                 # 납입 종료 다음 연도에도 수납
+        for kind, yr in (fl if isinstance(fl, list) else [fl]):
+            if kind == "q_shift":
+                shift[i] = 1                       # 사망률 참조 연령 한 살 밀림
+            elif kind == "lapse_omit":
+                w[i, yr] = 0.0                     # 해당 연도 해지 누락
+            elif kind == "prem_after_end":
+                paym[i, yr] = True                 # 납입 종료 다음 연도에도 수납
     ageidx = np.clip(df["age"].values[:, None] + t + shift[:, None], 0, len(lt) - 1)
     qm_a, qf_a = lt["q_m"].values, lt["q_f"].values
     if mut.get("sex_swap"):
