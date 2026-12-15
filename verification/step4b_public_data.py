@@ -18,6 +18,8 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).parent))
 import bulk_validation as B
 import step4_sensitivity as S
+sys.path.insert(0, str(Path(__file__).parent / "public_lapse"))
+import same_cohort_hazard as SC
 
 REF_DATE = "20261214"
 TENORS = [(1, "010190000"), (2, "010195000"), (3, "010200000"), (5, "010200001"), (10, "010210000"), (20, "010220000"), (30, "010230000")]
@@ -54,6 +56,12 @@ def lapse_head():
     q = lambda p: (float(h1.quantile(p)), float(h2.quantile(p)))
     return {"기준": int(d["base_month"].max()), "회사수": len(cur), "중앙": q(.5), "25분위": q(.25), "75분위": q(.75),
             "최소": (float(h1.min()), float(h2.min())), "최대": (float(h1.max()), float(h2.max()))}
+
+
+def cohort_curve(stat):
+    """같은 가입 집단 방식(생보협회 공시, 2026-06)의 1~7년차 %s, 8년차 이후는 7년차 값을 유지(자료 없음 -> 가정)."""
+    r = SC.summary().set_index("경과연도")[stat].reindex(range(1, 8)).values
+    return np.array(list(r) + [r[-1]] * (B.MAXT - 7))
 
 
 def wvec(head, tail):
@@ -112,6 +120,10 @@ def main():
             ("해지: 공시 중앙값 + 후반 3%", dict(z=flat_z, W=wvec(hd["중앙"], .03)), {"W": wvec(hd["중앙"], .03)}),
             ("해지: 공시 중앙값 + 후반 8%", dict(z=flat_z, W=wvec(hd["중앙"], .08)), {"W": wvec(hd["중앙"], .08)}),
             ("해지: 공시 중앙값 + 후반 12%", dict(z=flat_z, W=wvec(hd["중앙"], .12)), {"W": wvec(hd["중앙"], .12)}),
+            ("해지: 공시 같은 집단 중앙값(1~7년차, 8년차~7년차 유지)", dict(z=flat_z, W=cohort_curve("중앙값")), {"W": cohort_curve("중앙값")}),
+            ("해지: 공시 같은 집단 25분위", dict(z=flat_z, W=cohort_curve("25분위")), {"W": cohort_curve("25분위")}),
+            ("해지: 공시 같은 집단 75분위", dict(z=flat_z, W=cohort_curve("75분위")), {"W": cohort_curve("75분위")}),
+            ("결합: 국고채 곡선 + 같은 집단 중앙값", dict(z=z, W=cohort_curve("중앙값")), {"curve": z, "W": cohort_curve("중앙값")}),
             ("결합: 국고채 곡선 + 공시 중앙값 + 후반 5%", dict(z=z, W=wvec(hd["중앙"], .05)), {"curve": z, "W": wvec(hd["중앙"], .05)})]
     rows, ok = [], True
     for name, ind, mut in scen:
