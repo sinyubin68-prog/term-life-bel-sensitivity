@@ -75,7 +75,7 @@ def _pv_vectors(df, lt):
 def engine(df, lt, faults=None, mut=None):
     """faults: {source_row_id: (유형, 연도)} 계약 단위 시험 오류. 유형: q_shift, lapse_omit, prem_after_end.
     mut: 전체 계약에 적용하는 '변이'(탐지력 시험용). 키: I, W, q_mult, no_alpha, alpha_every_year, no_expense, exp_after_pay,
-         term_off, sex_swap, claim_vb, prem_ve, lapse_first, round_P.
+         term_off, sex_swap, claim_vb, prem_ve, lapse_first, round_P, beta_mult, alpha_mult(4단계 사업비 민감도).
     반환: (현금흐름 long, 계약별 BEL)."""
     faults = faults or {}; mut = mut or {}
     Iv, Wv = mut.get("I", I), mut.get("W", W)
@@ -116,7 +116,7 @@ def engine(df, lt, faults=None, mut=None):
     prem = L * P * paym * act
     claim = death * df["sum_assured"].values[:, None]
     pm_exp = act if mut.get("exp_after_pay") else paym
-    exp = (0.0 if mut.get("no_expense") else L * BETA * P * pm_exp) + (act if mut.get("alpha_every_year") else (t == 0)) * alpha * P
+    exp = (0.0 if mut.get("no_expense") else L * BETA * mut.get("beta_mult", 1.0) * P * pm_exp) + (act if mut.get("alpha_every_year") else (t == 0)) * alpha * mut.get("alpha_mult", 1.0) * P
     vb, ve = (1 + Iv) ** -t, (1 + Iv) ** -(t + 1.0)
     bel = (claim * (vb if mut.get("claim_vb") else ve) + exp * vb - prem * (ve if mut.get("prem_ve") else vb)).sum(1)
     mask = act

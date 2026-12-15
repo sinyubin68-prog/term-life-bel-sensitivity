@@ -30,6 +30,8 @@ jobs:
         run: python verification/mutation_test.py
       - name: 한계 보완 시험 (입력 오류, 오류 겹침, 상쇄, 시드 반복, 집계 분류)
         run: python verification/limit_tests.py
+      - name: 4단계 민감도와 1년 BEL 변동 (독립 재계산, parts() 대조, 오류 삽입)
+        run: python verification/step4_sensitivity.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -40,4 +42,5 @@ jobs:
             verification/bulk_out/step3_summary.csv
             verification/bulk_out/mutation_*.csv
             verification/bulk_out/limit_tests.csv
+            verification/step4_out/*.csv
             verification/bulk_out/excel_sample_*.xlsx
