@@ -1,3 +1,4 @@
 basiclife/
 __pycache__/
 .ipynb_checkpoints/
+verification/bulk_out/cashflow_*.csv

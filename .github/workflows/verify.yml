@@ -24,6 +24,12 @@ jobs:
         run: python baseline/freeze_baseline.py
       - name: 2단계 Excel 독립 재산출 대조와 오류 탐지 시험
         run: python verification/build_excel.py --inject
+      - name: 3단계 가상 계약 100건·10,000건 대사와 오류 탐지 시험
+        run: python verification/bulk_validation.py --n 100 10000 --seed 20261215
+      - name: 탐지력 시험 (설계하지 않은 오류 13종, 연결 시험, 공유 입력 한계)
+        run: python verification/mutation_test.py
+      - name: 한계 보완 시험 (입력 오류, 오류 겹침, 상쇄, 시드 반복, 집계 분류)
+        run: python verification/limit_tests.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -31,3 +37,7 @@ jobs:
           path: |
             verification/*.xlsx
             verification/step2_result.csv
+            verification/bulk_out/step3_summary.csv
+            verification/bulk_out/mutation_*.csv
+            verification/bulk_out/limit_tests.csv
+            verification/bulk_out/excel_sample_*.xlsx
