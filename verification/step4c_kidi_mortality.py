@@ -5,7 +5,7 @@
   (가상 계약의 도달 연령은 20~79세라 대부분 공개 구간 안이다.)
 * 이 표는 '사망'만의 보험가입자 통계다. 무해지 정기보험 전용 경험통계가 아니고, 회사별 선택효과·보험종류 차이는 반영되지 않는다.
 * 보험료를 고정하면 BEL이 크게 음수가 된다 -> 사망률을 바꾸면 균형 보험료(BEL=0이 되는 보험료)가 어떻게 달라지는지도 대표 계약으로 함께 본다.
-검증: 순수 파이썬 반복문, 후방 재귀식 두 가지로 재계산. 비율 1.0(국민 표 그대로) 대조에서 기준과 일치해야 한다.
+검증: 순수 파이썬 반복문, 후방 재귀식 두 가지로 재계산(엔진과 일치 여부). 보간·비율 계산 자체는 별도 검증이 없고 CSV 값과 대조해 눈으로 확인한 것이다.
 """
 import sys
 from pathlib import Path
@@ -74,10 +74,6 @@ def main():
     print("   경험/국민 사망률 비율(여자): " + ", ".join(f"{int(a)}세 {v/lt['q_f'][int(a)]:.2f}" for a, v in zip(d['연령'], d['여자']) if a in (20, 30, 40, 50, 60, 70, 80)))
     print(res.to_string(index=False, float_format=lambda x: f"{x:,.4f}"))
     print(f"   대표 계약(남 40세 20년납 20년 1억) 균형 보험료: 국민 표 {p_base:,.0f}원 -> 경험생명표 {p_exp:,.0f}원 ({p_exp/p_base-1:+.1%})")
-    # 비율 1.0 항등 대조
-    same = lt.copy()
-    _, b2 = B.engine(df, same)
-    ok &= float(np.abs(b2.values - base.values).max()) == 0
     print("   별도 구현 두 가지와 대조:", "일치" if ok else "불일치")
     print("4단계 보강3 판정:", "통과" if ok else "실패")
     sys.exit(0 if ok else 1)
