@@ -58,10 +58,27 @@ def lapse_head():
             "최소": (float(h1.min()), float(h2.min())), "최대": (float(h1.max()), float(h2.max()))}
 
 
-def cohort_curve(stat):
-    """같은 가입 집단 방식(생보협회 공시, 2026-06)의 1~7년차 %s, 8년차 이후는 7년차 값을 유지(자료 없음 -> 가정)."""
-    r = SC.summary().set_index("경과연도")[stat].reindex(range(1, 8)).values
-    return np.array(list(r) + [r[-1]] * (B.MAXT - 7))
+def _hold(vals7, tail=None):
+    r = pd.Series(vals7).ffill().values
+    return np.array(list(r) + [r[-1] if tail is None else tail] * (B.MAXT - 7))
+
+
+def cohort_curve(stat, only=None, year=None, tail=None):
+    """같은 가입 집단 방식의 1~7년차 곡선(%s). 8년차 이후는 7년차 값(또는 tail)을 유지한다(자료 없음 -> 가정).
+    only: 특정 회사만, year: 특정 연도 공시 파일만."""
+    if year is not None:
+        r = SC.by_vintage()[year].reindex(range(1, 8)).values
+    else:
+        r = SC.summary(only=only).set_index("경과연도")[stat].reindex(range(1, 8)).values
+    return _hold(r, tail)
+
+
+def qbar(df, lt):
+    """가상 계약의 경과연도별 평균 사망률(이탈률에서 사망 몫을 덜어내는 보정용)."""
+    t = np.arange(B.MAXT)[None, :]
+    idx = np.clip(df["age"].values[:, None] + t, 0, len(lt) - 1)
+    q = np.where(df["sex"].to_numpy(dtype=object)[:, None] == "M", lt["q_m"].values[idx], lt["q_f"].values[idx])
+    return q.mean(0)
 
 
 def wvec(head, tail):
@@ -106,6 +123,7 @@ def main():
     df, _ = B.generate(S.N, S.SEED, lt)
     qm, qf = lt["q_m"].tolist(), lt["q_f"].tolist()
     recs = df.to_dict("records")
+    QB = qbar(df, lt)
     _, base = B.engine(df, lt)
     flat_z = np.full(B.MAXT + 1, B.I); flat_w = np.array(B.W, float)
 
@@ -122,7 +140,12 @@ def main():
             ("해지: 공시 중앙값 + 후반 3%", dict(z=flat_z, W=wvec(hd["중앙"], .03)), {"W": wvec(hd["중앙"], .03)}),
             ("해지: 공시 중앙값 + 후반 8%", dict(z=flat_z, W=wvec(hd["중앙"], .08)), {"W": wvec(hd["중앙"], .08)}),
             ("해지: 공시 중앙값 + 후반 12%", dict(z=flat_z, W=wvec(hd["중앙"], .12)), {"W": wvec(hd["중앙"], .12)}),
-            ("해지: 공시 같은 집단 중앙값(1~7년차, 8년차~7년차 유지)", dict(z=flat_z, W=cohort_curve("중앙값")), {"W": cohort_curve("중앙값")}),
+            ("해지: 공시 같은 집단 중앙값(2024~26 통합, 8년차~7년차 유지)", dict(z=flat_z, W=cohort_curve("중앙값")), {"W": cohort_curve("중앙값")}),
+            ("해지: 2026년 공시 파일만", dict(z=flat_z, W=cohort_curve(None, year=2026)), {"W": cohort_curve(None, year=2026)}),
+            ("해지: 2024년 공시 파일만", dict(z=flat_z, W=cohort_curve(None, year=2024)), {"W": cohort_curve(None, year=2024)}),
+            ("해지: 사망 이중계상 제외(이탈률 - 평균 사망률)", dict(z=flat_z, W=np.maximum(cohort_curve("중앙값") - QB, 0)), {"W": np.maximum(cohort_curve("중앙값") - QB, 0)}),
+            ("해지: 통합 곡선 + 8년차 이후 5%", dict(z=flat_z, W=cohort_curve("중앙값", tail=.05)), {"W": cohort_curve("중앙값", tail=.05)}),
+            ("해지: 통합 곡선 + 8년차 이후 12%", dict(z=flat_z, W=cohort_curve("중앙값", tail=.12)), {"W": cohort_curve("중앙값", tail=.12)}),
             ("해지: 공시 같은 집단 25분위", dict(z=flat_z, W=cohort_curve("25분위")), {"W": cohort_curve("25분위")}),
             ("해지: 공시 같은 집단 75분위", dict(z=flat_z, W=cohort_curve("75분위")), {"W": cohort_curve("75분위")}),
             ("결합: 국고채 곡선 + 같은 집단 중앙값", dict(z=z, W=cohort_curve("중앙값")), {"curve": z, "W": cohort_curve("중앙값")}),

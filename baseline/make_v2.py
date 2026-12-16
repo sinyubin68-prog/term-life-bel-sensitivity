@@ -1,9 +1,9 @@
-"""기준선 v2: 해지율을 공시 곡선으로 바꾸고 α·보험료를 다시 산출한다. v1(원본)은 건드리지 않는다.
+"""기준선 v2: 해지율을 공시 곡선(2024~2026 세 해 통합)으로 바꾸고 α·보험료를 다시 산출한다. v1(원본)은 건드리지 않는다.
 
   python baseline/make_v2.py            # baseline/v2/ 를 만든다(이미 있으면 저장된 값과 비교만 하고 차이가 있으면 종료코드 1)
   python baseline/make_v2.py --freeze   # baseline/v2/ 를 새로 저장
 
-v1 대비 바뀐 것은 해지율뿐이다: 생보협회 공시(2026-06)에서 같은 가입 집단을 추적해 만든 1~7년차 이탈률의 회사 간 중앙값, 8년차 이후는 7년차 값 유지.
+v1 대비 바뀐 것은 해지율뿐이다: 생보협회 공시(2024·2025·2026년 2분기)에서 같은 가입 집단을 추적해 만든 1~7년차 이탈률의 회사·연도 통합 중앙값, 8년차 이후는 7년차 값 유지.
 이에 따라 초기비 계수 α(평생 사업비율 15%가 되도록)와 기준 보험료 P0(수지상등)도 같은 정의로 다시 구한다. 사망률·할인율 3%·유지비 β 5%는 그대로다.
 계산은 노트북의 parts() 함수(원본 모형)를 그대로 쓴다.
 """
@@ -63,7 +63,7 @@ def build():
     bel0 = cf["PV보험금"].sum() + cf["PV사업비"].sum() - cf["PV보험료"].sum()
     sc = {"P0": repr(float(P0)), "ALPHA": repr(float(ALPHA)), "a0": repr(float(a0)), "c0": repr(float(c0)), "BEL_base": repr(float(bel0)),
           "PV_claims": repr(float(cf["PV보험금"].sum())), "PV_premium": repr(float(cf["PV보험료"].sum())), "PV_expense": repr(float(cf["PV사업비"].sum())),
-          "W_VEC": [repr(float(x)) for x in w], "LAPSE_SRC": "생보협회 공시 2026년 2분기, 같은 가입 집단 방식 1~7년차 회사 간 중앙값, 8년차 이후 7년차 값 유지",
+          "W_VEC": [repr(float(x)) for x in w], "LAPSE_SRC": "생보협회 공시 2024~2026년 2분기, 같은 가입 집단 방식 1~7년차 회사·연도 통합 중앙값, 8년차 이후 7년차 값 유지, 금감원 FISIS 대조로 불일치 파일 제외",
           "LT_SOURCE": "baseline/v1 과 동일(통계청 완전생명표 2025)"}
     return sc, cf, pd.DataFrame(vb)
 
@@ -74,7 +74,7 @@ def main():
         V2.mkdir(exist_ok=True)
         for f in ["input_life_table_kosis.csv"]:
             (V2 / f).write_bytes((V1 / f).read_bytes())
-        (V2 / "input_klia_persistency_2026Q2.csv").write_bytes((ROOT / "verification/public_lapse/input_klia_persistency_2026Q2.csv").read_bytes())
+        (V2 / "input_klia_persistency_panel.csv").write_bytes((ROOT / "verification/public_lapse/input_klia_persistency_panel.csv").read_bytes())
         json.dump(sc, open(V2 / "scalars.json", "w"), ensure_ascii=False, indent=1)
         cf.to_csv(V2 / "base_contract_cashflow.csv", index=False, encoding="utf-8-sig")
         vb.to_csv(V2 / "bel_by_valuation_year.csv", index=False, encoding="utf-8-sig")
@@ -83,7 +83,7 @@ def main():
                "source_commit": subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, cwd=ROOT).stdout.strip(),
                "notebook_sha256": sha(ROOT / "term_life_bel_sensitivity.ipynb"),
                "inputs_sha256": {"input_life_table_kosis.csv": sha(V2 / "input_life_table_kosis.csv"),
-                                 "input_klia_persistency_2026Q2.csv": sha(V2 / "input_klia_persistency_2026Q2.csv")},
+                                 "input_klia_persistency_panel.csv": sha(V2 / "input_klia_persistency_panel.csv")},
                "environment": {"python": platform.python_version(), "pandas": pd.__version__, "numpy": np.__version__}}
         json.dump(man, open(V2 / "manifest.json", "w"), ensure_ascii=False, indent=1)
         print("baseline/v2 저장")
