@@ -38,6 +38,8 @@ jobs:
         run: python verification/public_lapse/same_cohort_hazard.py
       - name: 공개 자료 보강 (국고채 곡선, FISIS 해지율 분포)
         run: python verification/step4b_public_data.py
+      - name: 보험개발원 경험생명표 사망률 시나리오 (v1)
+        run: python verification/step4c_kidi_mortality.py
       - name: 기준선 v2 재생성 비교 (공시 해지율 곡선, α·P0 재산출)
         run: python baseline/make_v2.py
       - name: v2 전체 시험 (Excel, 대량 검증, 변이, 한계, 4단계, 후방 재귀)
