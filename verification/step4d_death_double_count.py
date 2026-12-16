@@ -38,6 +38,23 @@ def main():
     print(f"   BEL 합계 변화: {dl.sum()/1e8:+.2f}억원 (해지율 x1.6은 {(hi-base).sum()/1e8:+.2f}억, x0.6은 {(lo-base).sum()/1e8:+.2f}억)")
     print(f"   엔진 대조 최대차이: 반복문 {d1:.2e}원, 후방 재귀 {d2:.2e}원 -> {'일치' if ok else '불일치'}")
     S.OUT.mkdir(exist_ok=True)
+    # 사망 몫을 평균 사망률의 몇 배로 가정해도 되는지 모르므로 범위로 본다(상한: 계약 중 경과연도별 최대 사망률)
+    tt = np.arange(B.MAXT)[None, :]
+    idx = np.clip(df["age"].values[:, None] + tt, 0, len(lt) - 1)
+    qq = np.where(df["sex"].to_numpy(dtype=object)[:, None] == "M", lt["q_m"].values[idx], lt["q_f"].values[idx])
+    QMAX = qq.max(0)
+    print("   사망 몫 가정별 BEL 합계 변화(억원):")
+    rng = []
+    for name, sub in [("평균 사망률 x1", QB), ("x2", 2 * QB), ("x5", 5 * QB), ("x10", 10 * QB), ("계약 중 최대 사망률", QMAX)]:
+        Wr = np.maximum(W0 - sub, 0)
+        _, br = B.engine(df, lt, mut={"W": Wr})
+        ar = np.array([P.ind_bel_c(r, qm, qf, z, Wr) for r in recs])
+        ok &= float(np.abs(br.values - ar).max()) <= 0.01
+        v = (br - base).sum()
+        rng.append((name, v))
+        print(f"      {name}: {v/1e8:+.2f}")
+    pd_ = __import__("pandas")
+    pd_.DataFrame(rng, columns=["사망 몫 가정", "BEL 합계 변화(원)"]).to_csv(S.OUT / "death_double_count_range.csv", index=False, encoding="utf-8-sig")
     import pandas as pd
     pd.DataFrame({"경과연도": np.arange(B.MAXT), "해지율W": W0, "평균사망률": QB, "W_사망제외": W1}).to_csv(S.OUT / "death_double_count.csv", index=False, encoding="utf-8-sig")
     sys.exit(0 if ok else 1)
