@@ -1,8 +1,8 @@
 """4단계 보강 5: 보험개발원 INCOS '보험계약성적표 Ⅰ'(2025.01~09, 전체 보험회사, 단위 건)로 정기보험의 계약 감소 사유를 실측한다.
 
-자료: verification/public_incos/input_incos_contract_performance_2025Q3.xlsx (INCOS 보험통계연감 > 생명보험 > 보험계약성적표 Ⅰ을 사용자가 내려받음).
+자료: verification/public_incos/input_incos_contract_performance_*.xlsx (INCOS 보험통계연감 > 생명보험 > 보험계약성적표 Ⅰ을 사용자가 내려받음).
 * 감소계약 열: 보험사고(사망 등), 만기, 효력상실, 해약, 기타감소. 정기는 '표준형' 사망담보 > 정기, '무저해지환급형' 사망담보 > 정기 두 행을 쓴다.
-* 9개월 값이므로 12/9로 연 환산한다. 분모는 (연초보유 + 당월말보유)/2 — 신계약이 해 중간에 들어오므로 근사다.
+* 파일 기간이 12개월 미만이면 12/기간으로 연 환산한다. 기간이 가장 긴 파일을 시나리오에 쓴다. 분모는 (연초보유 + 당월말보유)/2 — 신계약이 해 중간에 들어오므로 근사다.
 * '보험사고'는 사망만이 아니라 보험금 지급으로 소멸한 계약 전체다(사망 외 사고 포함 가능) -> 사망 몫의 상한에 가깝다.
 * 계약 연차가 섞인 전체 보유계약의 한 해 단면이며, 같은 가입 집단 추적이 아니다.
 용도: (1) 이탈 중 사망 몫 실측 -> 이중계상 범위 중 현실에 가까운 곳, (2) 공시 환산 해지율 수준의 교차 확인.
@@ -20,15 +20,23 @@ import bulk_validation as B
 import step4_sensitivity as S
 import step4b_public_data as P
 
-SRC = Path(__file__).parent / "public_incos" / "input_incos_contract_performance_2025Q3.xlsx"
+SRC_DIR = Path(__file__).parent / "public_incos"
 COLS = ["연초", "연초금액", "신계약", "신계약금액", "부활", "부활금액", "기타증가", "기타증가금액", "증가계", "증가계금액",
         "보험사고", "보험사고금액", "만기", "만기금액", "퇴직", "퇴직금액", "효력상실", "효력상실금액", "해약", "해약금액",
         "기타감소", "기타감소금액", "감소계", "감소계금액", "연말", "연말금액"]
 
 
-def load():
-    ws = openpyxl.load_workbook(SRC, data_only=True).active
+def months(rows):
+    """파일 머리말('2025.01.01 ~ 2025.09.30')에서 기간 개월 수와 라벨을 읽는다(누계 기간 가정)."""
+    a, b = [s.strip() for s in rows[1][0].split("~")]
+    (y1, m1), (y2, m2) = [(int(s.split(".")[0]), int(s.split(".")[1])) for s in (a, b)]
+    return (y2 - y1) * 12 + m2 - m1 + 1, rows[1][0]
+
+
+def load(path):
+    ws = openpyxl.load_workbook(path, data_only=True).active
     rows = [list(r) for r in ws.iter_rows(values_only=True)]
+    mo, label = months(rows)
     out, section = {}, None
     for r in rows:
         name = (r[0] or "").strip()
@@ -39,12 +47,19 @@ def load():
         if name == "정기" and section:
             out[section] = dict(zip(COLS, r[1:27]))
     assert set(out) == {"표준형", "무저해지환급형"}, out.keys()
-    return out
+    return out, mo, label
 
 
 def main():
-    d = load()
+    files = sorted(SRC_DIR.glob("input_incos_contract_performance_*.xlsx"))
+    loaded = [(f.name, *load(f)) for f in files]
+    loaded.sort(key=lambda x: x[2])                  # 기간이 가장 긴 파일을 시나리오에 쓴다
+    name0, d, mo, label = loaded[-1]
     rows = []
+    for fn, dd, mm, lb in loaded:
+        for k, v in dd.items():
+            e_ = (v["연초"] + v["연말"]) / 2
+            print(f"   [{lb}] {k}: 보험사고율 {v['보험사고']/e_*12/mm*100:.3f}%, 해약+실효율 {(v['효력상실']+v['해약'])/e_*12/mm*100:.2f}% (연 환산, {mm}개월), 이탈 중 보험사고 {v['보험사고']/(v['보험사고']+v['효력상실']+v['해약'])*100:.2f}%")
     for k, v in d.items():
         exp_ = (v["연초"] + v["연말"]) / 2
         dec = v["보험사고"] + v["만기"] + v["퇴직"] + v["효력상실"] + v["해약"] + v["기타감소"]
@@ -52,12 +67,12 @@ def main():
         ex = v["효력상실"] + v["해약"]
         rows.append({"구분": k, "연초보유(건)": v["연초"], "평균보유(건)": exp_, "보험사고": v["보험사고"], "효력상실": v["효력상실"], "해약": v["해약"],
                      "이탈 중 보험사고 비율(사고/(사고+실효+해약))": v["보험사고"] / (v["보험사고"] + ex),
-                     "연 환산 보험사고율(평균보유 기준)": v["보험사고"] / exp_ * 12 / 9,
-                     "연 환산 해약+실효율(평균보유 기준)": ex / exp_ * 12 / 9})
+                     "연 환산 보험사고율(평균보유 기준)": v["보험사고"] / exp_ * 12 / mo,
+                     "연 환산 해약+실효율(평균보유 기준)": ex / exp_ * 12 / mo})
     r = pd.DataFrame(rows)
     S.OUT.mkdir(exist_ok=True)
     r.to_csv(S.OUT / "incos_exit_reasons.csv", index=False, encoding="utf-8-sig")
-    print("[INCOS 보험계약성적표 Ⅰ] 2025.01~09, 전체 보험회사, 정기(사망담보) / 감소계 = 사유 합 확인 통과")
+    print(f"[INCOS 보험계약성적표 Ⅰ] 시나리오 기준 파일: {label}, {mo}개월, 전체 보험회사, 정기(사망담보) / 감소계 = 사유 합 확인 통과")
     print(r.to_string(index=False, float_format=lambda x: f"{x:,.4f}"))
     lt = B.load_lt()
     df, _ = B.generate(S.N, S.SEED, lt)
