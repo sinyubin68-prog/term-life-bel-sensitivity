@@ -1,0 +1,41 @@
+﻿source_row_id,오류,탐지,항목 일치,연도 일치
+3201,사망률 한 살 밀림,True,True,True
+1204,사망률 한 살 밀림,True,True,True
+9234,사망률 한 살 밀림,True,True,True
+1759,사망률 한 살 밀림,True,True,True
+2073,사망률 한 살 밀림,True,True,True
+2745,사망률 한 살 밀림,True,True,True
+3781,사망률 한 살 밀림,True,True,True
+387,사망률 한 살 밀림,True,True,True
+470,사망률 한 살 밀림,True,True,True
+9036,사망률 한 살 밀림,True,True,True
+6807,해지 누락,True,True,True
+1407,해지 누락,True,True,True
+2941,해지 누락,True,True,True
+5663,해지 누락,True,True,True
+9714,해지 누락,True,True,True
+8902,해지 누락,True,True,True
+5359,해지 누락,True,True,True
+5238,해지 누락,True,True,True
+1794,해지 누락,True,True,True
+950,해지 누락,True,True,True
+6487,납입 종료 후 수납,True,True,True
+4976,납입 종료 후 수납,True,True,True
+4291,납입 종료 후 수납,True,True,True
+9658,납입 종료 후 수납,True,True,True
+300,납입 종료 후 수납,True,True,True
+7134,납입 종료 후 수납,True,True,True
+7611,납입 종료 후 수납,True,True,True
+4954,납입 종료 후 수납,True,True,True
+4068,납입 종료 후 수납,True,True,True
+6588,납입 종료 후 수납,True,True,True
+10001,동일 계약 중복,True,True,True
+10002,동일 계약 중복,True,True,True
+10003,동일 계약 중복,True,True,True
+10004,동일 계약 중복,True,True,True
+10005,동일 계약 중복,True,True,True
+10006,동일 계약 중복,True,True,True
+10007,동일 계약 중복,True,True,True
+10008,동일 계약 중복,True,True,True
+10009,동일 계약 중복,True,True,True
+10010,동일 계약 중복,True,True,True

@@ -36,6 +36,8 @@ def exp_table(lt, mult=1.0):
 
 
 def main():
+    if B.BASELINE == "v3":
+        print("step4c는 전 국민 표 기준선(v1·v2)과의 비교용이다. v3는 이미 경험생명표라 건너뜀."); sys.exit(0)
     lt = B.load_lt()
     df, _ = B.generate(S.N, S.SEED, lt)
     recs = df.to_dict("records")

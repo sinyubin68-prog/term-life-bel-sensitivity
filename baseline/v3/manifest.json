@@ -1,0 +1,17 @@
+{
+ "baseline": "v3",
+ "frozen_on": "2026-12-16",
+ "based_on": "v2 에서 사망률만 보험개발원 제9회 경험생명표로 변경, α·P0 재산출",
+ "source_commit": "df9ca88c6f0f0fa577c74e381adad4015f2a2c2c",
+ "notebook_sha256": "f7674f94da30e539e9639ff1fd3fb00803e6a4cc90e0655d2b3605f77b4262d0",
+ "inputs_sha256": {
+  "input_life_table_kosis.csv": "846859ec6a40012cf93c23f74b7a7e6807200a47b3577dbbf530555ddd72c9c0",
+  "input_kidi_exp_life_table_9th.csv": "6b1970469d99f416ecf2819d7d2c3838bc4095918d9b029e962644531034bfba",
+  "input_klia_persistency_panel.csv": "e5e008674f1ea83a957f8e9c341e4cacb8d885f7dcd9eb0b4bfe21bfad17118b"
+ },
+ "environment": {
+  "python": "3.13.18",
+  "pandas": "3.0.5",
+  "numpy": "2.5.3"
+ }
+}

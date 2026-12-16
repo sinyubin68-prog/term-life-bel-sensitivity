@@ -52,6 +52,18 @@ jobs:
           python verification/limit_tests.py
           python verification/step4_sensitivity.py
           python verification/recursion_check.py
+      - name: 기준선 v3 재생성 비교 (경험생명표 사망률, α·P0 재산출)
+        run: python baseline/make_v3.py
+      - name: v3 전체 시험 (Excel, 대량 검증, 변이, 한계, 4단계, 후방 재귀)
+        env:
+          BEL_BASELINE: v3
+        run: |
+          python verification/build_excel.py --inject
+          python verification/bulk_validation.py --n 100 10000 --seed 20261215
+          python verification/mutation_test.py
+          python verification/limit_tests.py
+          python verification/step4_sensitivity.py
+          python verification/recursion_check.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -68,4 +80,9 @@ jobs:
             verification/bulk_out_v2/mutation_*.csv
             verification/bulk_out_v2/limit_tests.csv
             verification/step4_out_v2/*.csv
+            verification/v3/step2_result.csv
+            verification/bulk_out_v3/step3_summary.csv
+            verification/bulk_out_v3/mutation_*.csv
+            verification/bulk_out_v3/limit_tests.csv
+            verification/step4_out_v3/*.csv
             verification/bulk_out/excel_sample_*.xlsx
