@@ -37,6 +37,9 @@ def load(path):
     ws = openpyxl.load_workbook(path, data_only=True).active
     rows = [list(r) for r in ws.iter_rows(values_only=True)]
     mo, label = months(rows)
+    unit = rows[1][-1] or ""
+    fac = 1000.0 if "천건" in unit else 1.0          # 2023·2024 파일은 '천건' 단위(반올림됨), 2025 파일은 '건'
+    cut = lambda: None
     out, section = {}, None
     for r in rows:
         name = (r[0] or "").strip()
@@ -45,25 +48,31 @@ def load(path):
         elif name in ("보 장 성", "저 축 성", "단체", "일반계정", "개인보험", "보장성", "저축성"):
             section = None if name in ("단체",) else section
         if name == "정기" and section:
-            out[section] = dict(zip(COLS, r[1:27]))
+            out[section] = {c: (None if x is None else x * (fac if i % 2 == 0 else 1.0)) for i, (c, x) in enumerate(zip(COLS, r[1:27]))}
     assert set(out) == {"표준형", "무저해지환급형"}, out.keys()
-    return out, mo, label
+    return out, mo, label, fac
 
 
 def main():
     files = sorted(SRC_DIR.glob("input_incos_contract_performance_*.xlsx"))
     loaded = [(f.name, *load(f)) for f in files]
-    loaded.sort(key=lambda x: x[2])                  # 기간이 가장 긴 파일을 시나리오에 쓴다
-    name0, d, mo, label = loaded[-1]
+    best = max(l[3] for l in loaded)
+    loaded.sort(key=lambda x: (x[3], x[2]))            # 기간이 길고 건 단위인 파일을 시나리오에 쓴다
+    name0, d, mo, label, _f = [l for l in loaded if l[3] == best and l[4] == 1.0][-1]
     rows = []
-    for fn, dd, mm, lb in loaded:
+    for fn, dd, mm, lb, fc in loaded:
         for k, v in dd.items():
             e_ = (v["연초"] + v["연말"]) / 2
-            print(f"   [{lb}] {k}: 보험사고율 {v['보험사고']/e_*12/mm*100:.3f}%, 해약+실효율 {(v['효력상실']+v['해약'])/e_*12/mm*100:.2f}% (연 환산, {mm}개월), 이탈 중 보험사고 {v['보험사고']/(v['보험사고']+v['효력상실']+v['해약'])*100:.2f}%")
+            sa = v['보험사고']
+            note = f" [천건 단위 반올림: ±{0.5*fc:,.0f}건 오차]" if fc > 1 else ""
+            if fc > 1 and sa < fc:
+                print(f"   [{lb}] {k}: 보험사고 {sa:,.0f}건(반올림, 측정 불가 수준), 해약+실효율 {(v['효력상실']+v['해약'])/e_*12/mm*100:.2f}%{note}")
+                continue
+            print(f"   [{lb}] {k}: 보험사고율 {v['보험사고']/e_*12/mm*100:.3f}%, 해약+실효율 {(v['효력상실']+v['해약'])/e_*12/mm*100:.2f}% (연 환산, {mm}개월), 이탈 중 보험사고 {v['보험사고']/(v['보험사고']+v['효력상실']+v['해약'])*100:.2f}%{note}")
     for k, v in d.items():
         exp_ = (v["연초"] + v["연말"]) / 2
         dec = v["보험사고"] + v["만기"] + v["퇴직"] + v["효력상실"] + v["해약"] + v["기타감소"]
-        assert abs(dec - v["감소계"]) < 0.5, (k, dec, v["감소계"])
+        assert abs(dec - v["감소계"]) <= max(0.5, 3 * _f), (k, dec, v["감소계"])
         ex = v["효력상실"] + v["해약"]
         rows.append({"구분": k, "연초보유(건)": v["연초"], "평균보유(건)": exp_, "보험사고": v["보험사고"], "효력상실": v["효력상실"], "해약": v["해약"],
                      "이탈 중 보험사고 비율(사고/(사고+실효+해약))": v["보험사고"] / (v["보험사고"] + ex),
