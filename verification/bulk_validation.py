@@ -5,25 +5,28 @@
 구성
   generate()   난수 시드와 생성 조건을 기록해 가상 계약을 만든다. 원천 행 번호(source_row_id)와 계약번호(policy_no)를 따로 둔다.
   engine()     산출모형(벡터 계산). 시험용으로 오류를 심을 수 있다.
-  validate()   독립 검증: 별도 구현(순수 파이썬 반복문)으로 입력 대사·계약별 재계산·집계 대사를 한다. 정답표를 입력받지 않는다.
+  validate()   별도 구현 재계산(같은 규칙서를 따름, 규칙 자체의 오류는 못 잡음): 순수 파이썬 반복문으로 입력 대사·계약별 재계산·집계 대사를 한다. 정답표를 입력받지 않는다.
   evaluate()   실행이 끝난 뒤에만 정답표와 비교해 탐지·누락·오탐을 센다.
   sample_excel() 경계 사례 표본을 Excel 수식으로 독립 재산출해 산출모형과 1원 단위로 대조한다.
 
 계산 규칙은 baseline/README.md와 같다(연 단위, 연초 보험료·사업비, 연말 보험금, 사망 후 해지).
 3단계에서 추가된 규칙: 납입기간(pay_term) <= 보험기간. 유지비는 납입된 보험료에 비례(β x 보험료), 초기비 α·P는 첫해 1회.
 """
-import argparse, json, sys, time
+import argparse, json, os, sys, time
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = ROOT / "baseline" / "v1"
-OUT = ROOT / "verification" / "bulk_out"
-I, BETA, W = 0.03, 0.05, 0.05          # 할인율, 유지비율, 해지율(기준 가정, 전 기간 5%)
-ALPHA = float(json.load(open(BASE / "scalars.json"))["ALPHA"])
+BASELINE = os.environ.get("BEL_BASELINE", "v1")     # 기준선 선택: v1(해지율 5% 고정) 또는 v2(공시 해지율 곡선)
+BASE = ROOT / "baseline" / BASELINE
+OUT = ROOT / "verification" / ("bulk_out" if BASELINE == "v1" else f"bulk_out_{BASELINE}")
 MAXT = 20
+_SC = json.load(open(BASE / "scalars.json"))
+I, BETA = 0.03, 0.05                    # 할인율, 유지비율
+W = np.array([float(x) for x in _SC["W_VEC"]]) if "W_VEC" in _SC else np.full(MAXT, 0.05)   # 경과연도별 기준 해지율(v1: 전 기간 5%)
+ALPHA = float(_SC["ALPHA"])
 TOL_AMT, TOL_RATE = 0.01, 1e-9   # 계약별 금액 허용오차(원), 율·건수 허용오차
 TOL_AGG = 0.001                   # 집계 칸별 합계 차이 허용오차(원): 계약별 기준 아래로 숨은 쏠림 검출용
 ITEMS = ["사망률", "해지건수", "유지계약", "보험료", "보험금", "사업비", "현가순유출"]   # 처음 달라진 항목을 찾는 순서
@@ -64,7 +67,7 @@ def _pv_vectors(df, lt):
     q = np.where((df["sex"].to_numpy(dtype=object)[:, None]) == "M", lt["q_m"].values[ageidx], lt["q_f"].values[ageidx]) * act
     L = np.ones_like(q)
     for k in range(1, MAXT):
-        L[:, k] = L[:, k - 1] * (1 - q[:, k - 1]) * (1 - W)
+        L[:, k] = L[:, k - 1] * (1 - q[:, k - 1]) * (1 - W[k - 1])
     vb, ve = (1 + I) ** -t, (1 + I) ** -(t + 1.0)
     c = (L * q * df["sum_assured"].values[:, None] * ve * act).sum(1)
     a = (L * vb * act * (t < df["pay_term"].values[:, None])).sum(1)
@@ -75,7 +78,7 @@ def _pv_vectors(df, lt):
 def engine(df, lt, faults=None, mut=None):
     """faults: {source_row_id: (유형, 연도)} 계약 단위 시험 오류. 유형: q_shift, lapse_omit, prem_after_end.
     mut: 전체 계약에 적용하는 '변이'(탐지력 시험용). 키: I, W, q_mult, no_alpha, alpha_every_year, no_expense, exp_after_pay,
-         term_off, sex_swap, claim_vb, prem_ve, lapse_first, round_P.
+         term_off, sex_swap, claim_vb, prem_ve, lapse_first, round_P, beta_mult, alpha_mult(4단계 사업비 민감도), curve(만기별 현물이자율), W를 연도별 배열로도 가능.
     반환: (현금흐름 long, 계약별 BEL)."""
     faults = faults or {}; mut = mut or {}
     Iv, Wv = mut.get("I", I), mut.get("W", W)
@@ -116,8 +119,11 @@ def engine(df, lt, faults=None, mut=None):
     prem = L * P * paym * act
     claim = death * df["sum_assured"].values[:, None]
     pm_exp = act if mut.get("exp_after_pay") else paym
-    exp = (0.0 if mut.get("no_expense") else L * BETA * P * pm_exp) + (act if mut.get("alpha_every_year") else (t == 0)) * alpha * P
+    exp = (0.0 if mut.get("no_expense") else L * BETA * mut.get("beta_mult", 1.0) * P * pm_exp) + (act if mut.get("alpha_every_year") else (t == 0)) * alpha * mut.get("alpha_mult", 1.0) * P
     vb, ve = (1 + Iv) ** -t, (1 + Iv) ** -(t + 1.0)
+    if mut.get("curve") is not None:          # 만기별 현물이자율 z[0..MAXT] (z[t]는 t년 만기 연복리 현물이자율)
+        z = np.asarray(mut["curve"], dtype=float)[None, :]
+        vb, ve = (1 + z[:, :MAXT]) ** -t, (1 + z[:, 1:MAXT + 1]) ** -(t + 1.0)
     bel = (claim * (vb if mut.get("claim_vb") else ve) + exp * vb - prem * (ve if mut.get("prem_ve") else vb)).sum(1)
     mask = act
     rows = np.where(mask)
@@ -132,7 +138,7 @@ def aggregate(df, bel):
     return g.groupby(["band", "term"])["BEL"].sum().rename("BEL").reset_index()
 
 
-# ------------------------------------------------------------------ 독립 검증 (순수 파이썬, 산출모형 코드 미사용)
+# ------------------------------------------------------------------ 별도 구현 재계산 (순수 파이썬, 산출모형 코드 미사용, 같은 규칙서)
 ACC_COLS = ["source_row_id", "policy_no", "sex", "age", "term", "pay_term", "sum_assured", "premium"]
 
 
@@ -228,7 +234,7 @@ def validate(src, eng_cf, eng_bel, eng_agg, lt):
             first = None
         for t in range(int(r["term"])):
             q = tab[int(r["age"]) + t]
-            dth = L * q; lap = (L - dth) * W
+            dth = L * q; lap = (L - dth) * W[t]
             paying = t < r["pay_term"]
             prem = L * r["premium"] if paying else 0.0
             clm = dth * r["sum_assured"]
@@ -351,12 +357,15 @@ def sample_excel(df, lt, eng_bel, path):
     wb = Workbook(); ws = wb.active; ws.title = "설명"
     for i, s in enumerate(["경계 사례 표본 독립 재산출 (3단계)", "산출모형(Python)과 별도로 같은 규칙을 Excel 수식으로 다시 계산한다.",
                            "계산 시트에는 Python 결과를 넣지 않았고, 대조 시트의 Python BEL만 값으로 붙였다.",
-                           "규칙: 연초 보험료·유지비(β x 납입된 보험료)·초기비 α x P(첫해), 연말 사망보험금, 사망 후 해지 5%, 할인 3%.",
+                           "규칙: 연초 보험료·유지비(β x 납입된 보험료)·초기비 α x P(첫해), 연말 사망보험금, 사망 후 해지(경과연도별 해지율, 가정 시트), 할인 3%.",
                            "BEL = PV보험금 + PV사업비 - PV보험료. 보험료 P는 계약별 고정 입력."], 1):
         ws.cell(i, 1, s)
     wp = wb.create_sheet("가정")
-    for r, (k, v) in enumerate([("할인율", I), ("유지비율 β", BETA), ("초기비 계수 α", ALPHA), ("해지율", W)], 1):
+    for r, (k, v) in enumerate([("할인율", I), ("유지비율 β", BETA), ("초기비 계수 α", ALPHA), ("해지율(1년차)", float(W[0]))], 1):
         wp.cell(r, 1, k); wp.cell(r, 2, v)
+    wp.cell(1, 4, "경과연도"); wp.cell(1, 5, "해지율")
+    for t in range(MAXT):
+        wp.cell(t + 2, 4, t); wp.cell(t + 2, 5, float(W[t]))
     wl = wb.create_sheet("생명표"); wl.append(["연령", "사망확률(남)", "사망확률(여)"])
     for a, m, f in zip(lt["age"], lt["q_m"], lt["q_f"]):
         wl.append([int(a), float(m), float(f)])
@@ -378,7 +387,7 @@ def sample_excel(df, lt, eng_bel, path):
                 rid, t, f"='표본계약'!$D${cr}+B{row}",
                 f"=IF('표본계약'!$C${cr}=\"M\",VLOOKUP(C{row},{LT},2,FALSE),VLOOKUP(C{row},{LT},3,FALSE))",
                 1 if t == 0 else f"=E{row - 1}-F{row - 1}-G{row - 1}",
-                f"={L}*D{row}", f"=({L}-F{row})*'가정'!$B$4",
+                f"={L}*D{row}", f"=({L}-F{row})*VLOOKUP(B{row},'가정'!$D$2:$E$21,2,FALSE)",
                 f"=IF(B{row}<'표본계약'!$F${cr},{L}*'표본계약'!$H${cr},0)",
                 f"=IF(B{row}<'표본계약'!$F${cr},{L}*'가정'!$B$2*'표본계약'!$H${cr},0)",
                 f"=IF(B{row}=0,'가정'!$B$3*'표본계약'!$H${cr},0)",
@@ -423,7 +432,7 @@ def main():
         t0 = time.time()
         df, meta = generate(n, a.seed, lt)
         df.to_csv(OUT / f"contracts_{n}.csv", index=False, encoding="utf-8-sig")
-        json.dump({**meta, "alpha": ALPHA, "할인율": I, "β": BETA, "해지율": W, "생성 스크립트": "verification/bulk_validation.py"},
+        json.dump({**meta, "alpha": ALPHA, "할인율": I, "β": BETA, "해지율": [float(x) for x in W], "생성 스크립트": "verification/bulk_validation.py"},
                   open(OUT / f"generation_{n}.json", "w"), ensure_ascii=False, indent=1)
         # (가) 정상 데이터: 경고가 없어야 한다
         cf, bel = engine(df, lt)

@@ -30,6 +30,44 @@ jobs:
         run: python verification/mutation_test.py
       - name: 한계 보완 시험 (입력 오류, 오류 겹침, 상쇄, 시드 반복, 집계 분류)
         run: python verification/limit_tests.py
+      - name: 4단계 민감도와 1년 BEL 변동 (독립 재계산, parts() 대조, 오류 삽입)
+        run: python verification/step4_sensitivity.py
+      - name: 후방 재귀식 대조 (세 번째 계산 방법)
+        run: python verification/recursion_check.py
+      - name: 공시 해지율 추출값 검증 (금감원 FISIS 대조, 연도 간 대조)
+        run: python verification/public_lapse/same_cohort_hazard.py
+      - name: 공개 자료 보강 (국고채 곡선, FISIS 해지율 분포)
+        run: python verification/step4b_public_data.py
+      - name: 보험개발원 경험생명표 사망률 시나리오 (v1)
+        run: python verification/step4c_kidi_mortality.py
+      - name: 기준선 v2 재생성 비교 (공시 해지율 곡선, α·P0 재산출)
+        run: python baseline/make_v2.py
+      - name: v2 전체 시험 (Excel, 대량 검증, 변이, 한계, 4단계, 후방 재귀)
+        env:
+          BEL_BASELINE: v2
+        run: |
+          python verification/build_excel.py --inject
+          python verification/bulk_validation.py --n 100 10000 --seed 20261215
+          python verification/mutation_test.py
+          python verification/limit_tests.py
+          python verification/step4_sensitivity.py
+          python verification/recursion_check.py
+          python verification/step4d_death_double_count.py
+          python verification/step4e_incos_exit_reasons.py
+      - name: 기준선 v3 재생성 비교 (경험생명표 사망률, α·P0 재산출)
+        run: python baseline/make_v3.py
+      - name: v3 전체 시험 (Excel, 대량 검증, 변이, 한계, 4단계, 후방 재귀)
+        env:
+          BEL_BASELINE: v3
+        run: |
+          python verification/build_excel.py --inject
+          python verification/bulk_validation.py --n 100 10000 --seed 20261215
+          python verification/mutation_test.py
+          python verification/limit_tests.py
+          python verification/step4_sensitivity.py
+          python verification/recursion_check.py
+          python verification/step4d_death_double_count.py
+          python verification/step4e_incos_exit_reasons.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -40,4 +78,15 @@ jobs:
             verification/bulk_out/step3_summary.csv
             verification/bulk_out/mutation_*.csv
             verification/bulk_out/limit_tests.csv
+            verification/step4_out/*.csv
+            verification/v2/step2_result.csv
+            verification/bulk_out_v2/step3_summary.csv
+            verification/bulk_out_v2/mutation_*.csv
+            verification/bulk_out_v2/limit_tests.csv
+            verification/step4_out_v2/*.csv
+            verification/v3/step2_result.csv
+            verification/bulk_out_v3/step3_summary.csv
+            verification/bulk_out_v3/mutation_*.csv
+            verification/bulk_out_v3/limit_tests.csv
+            verification/step4_out_v3/*.csv
             verification/bulk_out/excel_sample_*.xlsx

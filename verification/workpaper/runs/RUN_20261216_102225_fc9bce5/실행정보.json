@@ -1,0 +1,62 @@
+{
+ "실행번호": "RUN_20261216_102225_fc9bce5",
+ "실행일시": "2026-12-16T10:22:25",
+ "커밋": "fc9bce5b1330219773dc8f76162eb196d7163179",
+ "작업폴더에 커밋 안 된 변경": false,
+ "환경": {
+  "python": "3.13.18",
+  "platform": "Linux-6.18.44-fc-v2641-x86_64-with-glibc2.39"
+ },
+ "비고": "커밋된 코드로 다시 실행(첫 실행은 생성기 자체가 커밋 전이라 변경 표시됨)",
+ "기준선": [
+  "v1",
+  "v2",
+  "v3"
+ ],
+ "코드 해시(앞 16자)": {
+  "build_excel.py": "9bbffacb150e5358",
+  "bulk_validation.py": "afc2e140adb4a18f",
+  "input_fuzz.py": "956b34fcf4d50300",
+  "limit_tests.py": "c1a316c24e3b9d1f",
+  "mutation_test.py": "6d4f894f6b9006d5",
+  "recursion_check.py": "67ead46192921266",
+  "step4_sensitivity.py": "7702c67d44c4193c",
+  "step4b_public_data.py": "bfa42efbc53b30cb",
+  "step4c_kidi_mortality.py": "e9df987a78c2aa11",
+  "step4d_death_double_count.py": "4687bfd6a2a4d3f8",
+  "step4e_incos_exit_reasons.py": "c94b9ee6b487074c"
+ },
+ "입력 해시(앞 16자)": {
+  "v1/base_contract_cashflow.csv": "5bb739458abc0d6b",
+  "v1/bel_by_valuation_year.csv": "0f84c9226d87b6ea",
+  "v1/input_fisis_persistency_life.csv": "718cdc909d907bc1",
+  "v1/input_implied_annual_lapse.csv": "7e7b064a3c8615d0",
+  "v1/input_life_table_kosis.csv": "0863d9f5632f35ab",
+  "v1/lapse_by_half_year.csv": "1bffa873d32c5e57",
+  "v1/lapse_sensitivity.csv": "d0a7403d0afea90f",
+  "v1/lifelib_check.csv": "5c665faaa474ff4a",
+  "v1/manifest.json": "aa5e407bafbd68cd",
+  "v1/scalars.json": "7a6a6a4b96b98a25",
+  "v1/walk.csv": "e58119760e3c41d6",
+  "v2/base_contract_cashflow.csv": "599b845ea249c953",
+  "v2/bel_by_valuation_year.csv": "ae6f716275e617cf",
+  "v2/input_klia_persistency_panel.csv": "e5e008674f1ea83a",
+  "v2/input_life_table_kosis.csv": "0863d9f5632f35ab",
+  "v2/manifest.json": "6641e331783db272",
+  "v2/scalars.json": "abf9950888ea48ea",
+  "v3/base_contract_cashflow.csv": "3a9c5ee202a5cba2",
+  "v3/bel_by_valuation_year.csv": "760271b3f3fcf3a1",
+  "v3/input_kidi_exp_life_table_9th.csv": "6b1970469d99f416",
+  "v3/input_klia_persistency_panel.csv": "e5e008674f1ea83a",
+  "v3/input_life_table_kosis.csv": "846859ec6a40012c",
+  "v3/manifest.json": "1f3dbb2496de83a5",
+  "v3/scalars.json": "7812e8fdfc04cdf1",
+  "public_incos/input_incos_contract_performance_2023FY.xlsx": "57c48e8139e9b0c1",
+  "public_incos/input_incos_contract_performance_2024FY.xlsx": "cb8babf86ed6e04d",
+  "public_incos/input_incos_contract_performance_2025FY.xlsx": "509d6223e3aec745",
+  "public_incos/input_incos_contract_performance_2025Q3.xlsx": "b00bcf3299487739",
+  "public_lapse/input_klia_ocr_manual.csv": "ce2ff6f04387a8c7",
+  "public_lapse/input_klia_persistency_panel.csv": "e5e008674f1ea83a",
+  "public_mortality/input_kidi_exp_life_table_9th.csv": "6b1970469d99f416"
+ }
+}

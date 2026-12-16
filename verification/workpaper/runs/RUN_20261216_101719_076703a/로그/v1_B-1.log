@@ -1,0 +1,15 @@
+  base_contract_cashflow.csv       최대 절대차 0  OK
+  bel_by_valuation_year.csv        최대 절대차 0  OK
+  lapse_by_half_year.csv           최대 절대차 0  OK
+  lapse_sensitivity.csv            최대 절대차 0  OK
+  lifelib_check.csv: 기준선 이후 추가된 열 ['일치시험1 연금현가 상대오차', '일치시험2 무해지 보험금현가 상대오차']
+  lifelib_check.csv                최대 절대차 0  OK
+  walk.csv                         최대 절대차 0  OK
+  P0                               차이 0
+  PV_claims                        차이 0
+  PV_premium                       차이 0
+  PV_expense                       차이 0
+재현 성공
+
+[stderr]
+[IPKernelApp] WARNING | Kernel is running over TCP without encryption. All communication (including code and outputs) is sent in plain text and is susceptible to eavesdropping. Use IPC transport or launch with kernel manager-provisioned CurveZMQ keys to enable transport encryption.
