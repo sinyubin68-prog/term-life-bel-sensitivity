@@ -68,3 +68,10 @@ python verification/build_excel.py --inject
 `.github/workflows/verify.yml`이 PR과 main 이외 브랜치 push마다 다음을 실행한다.
 1. `baseline/freeze_baseline.py`: 코드가 기준선 v1과 같은 결과를 내는지
 2. `verification/build_excel.py --inject`: Excel 대조가 일치하고, 심은 오류를 탐지하는지
+
+## 5단계: 검증조서와 재실행 (`verification/workpaper/`)
+- `python verification/workpaper/run_workpaper.py`로 모든 검증을 돌려 실행 번호 폴더에 `검증조서.csv`(한 행 = 한 검증), `실행정보.json`, `로그/`, `체크리스트.md`를 남긴다. 이전 실행 폴더는 보존한다.
+- 첫 실행(`runs/RUN_20261216_101719_076703a`): 기준선 3개, 검증 31건 전부 통과.
+- `발견사항.csv`: 프로젝트에서 발견한 문제 9건의 수정 전후와 남은 한계.
+- `../REPRODUCE.md`: 재실행 안내서. `../PORTFOLIO.md`: 포트폴리오·자소서 문구와 쓰면 안 되는 문장.
+
